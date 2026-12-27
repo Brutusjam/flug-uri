@@ -33,6 +33,10 @@ Gelandet wird überall, wo es flach genug ist: nicht an steilen Hängen, im Wass
 
 **Kind im Urnersee:** Irgendwo auf dem See ruft ein Kind um Hilfe. Mit `H` nimmst du an. Flieg tief über das Wasser, der Adler greift das Kind, und setze es mit `E` bei der Familie am Ufer ab. Reicht die Zeit nicht, übernimmt die Seerettung. Nach der Rettung kannst du die Challenge in der Pause erneut starten.
 
+## Töne
+
+Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `hilfe.mp3`, `pickup.mp3` und `absetzen.mp3` aus `public/ton`. Fehlt eine Datei, ersetzt sie ein im Browser erzeugtes Geräusch. Alle übrigen Töne entstehen im Browser.
+
 ## Entwicklung
 
 - `npm run dev` startet die Entwicklungsversion, `npm run build` prüft die Typen und baut nach `dist`.

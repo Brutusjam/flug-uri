@@ -231,7 +231,7 @@ export class Rescue extends THREE.Group {
       const along = Math.random() * this.flight.speed * 0.9;
       v.set(Math.cos(a) * r + Math.sin(this.flight.yaw) * along, 5 + Math.random() * 7, Math.sin(a) * r - Math.cos(this.flight.yaw) * along);
     }
-    this.sound.splash();
+    this.sound.pickUp();
   }
 
   private callBoat() {
@@ -323,7 +323,7 @@ export class Rescue extends THREE.Group {
         const seconds = Math.round(this.used);
         this.put('ashore');
         this.saved++;
-        this.sound.chime();
+        this.sound.setDown();
         this.onDone('Gerettet', 'Kind im Urnersee', `Zeit ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
       }
     }

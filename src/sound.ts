@@ -1,8 +1,16 @@
-/** Alle Geräusche werden im Browser erzeugt. */
+type Clip = 'hilfe' | 'pickup' | 'absetzen';
+const CLIPS: Clip[] = ['hilfe', 'pickup', 'absetzen'];
+
+/**
+ * Geräusche werden im Browser erzeugt. Liegen in `public/ton` Aufnahmen
+ * (hilfe.mp3, pickup.mp3, absetzen.mp3), ersetzen sie Hilferuf, Aufnehmen und Absetzen.
+ */
 export class Sound {
   private ctx?: AudioContext;
   private out?: GainNode;
   private on = true;
+  private readonly clips = new Map<Clip, AudioBuffer>();
+  private voice?: { source: AudioBufferSourceNode; level: GainNode };
 
   /** Browser erlauben Ton erst nach einem Klick oder Tastendruck. */
   wake() {
@@ -11,6 +19,7 @@ export class Sound {
       this.out = this.ctx.createGain();
       this.out.gain.value = +this.on;
       this.out.connect(this.ctx.destination);
+      for (const c of CLIPS) void this.load(c);
     }
     void this.ctx.resume();
   }
@@ -21,6 +30,39 @@ export class Sound {
     this.on = !this.on;
     if (this.out) this.out.gain.value = +this.on;
     return this.on;
+  }
+
+  private async load(name: Clip) {
+    try {
+      const r = await fetch(new URL(`ton/${name}.mp3`, document.baseURI));
+      if (!r.ok || !r.headers.get('content-type')?.startsWith('audio')) return;
+      this.clips.set(name, await this.ctx!.decodeAudioData(await r.arrayBuffer()));
+    } catch {
+      // ohne Aufnahme bleibt das erzeugte Geräusch
+    }
+  }
+
+  /** Spielt eine Aufnahme; die Stimme des Kindes überlagert sich nie selbst. */
+  private speak(name: Clip, volume: number, pan = 0) {
+    const buffer = this.clips.get(name);
+    if (!buffer) return false;
+    this.hush();
+    this.play((c, to, t) => {
+      const source = c.createBufferSource(), level = c.createGain();
+      source.buffer = buffer;
+      source.connect(level).connect(to);
+      source.start(t);
+      this.voice = { source, level };
+    }, volume, pan);
+    return true;
+  }
+  /** Laufende Aufnahme rasch ausblenden */
+  private hush() {
+    const { voice, ctx } = this;
+    this.voice = undefined;
+    if (!voice || !ctx) return;
+    voice.level.gain.setTargetAtTime(0, ctx.currentTime, 0.025);
+    voice.source.stop(ctx.currentTime + 0.15);
   }
 
   private play(make: (c: BaseAudioContext, to: AudioNode, t: number) => void, volume = 1, pan = 0) {
@@ -35,9 +77,11 @@ export class Sound {
 
   whistle() { this.play(whistle); }
   /** Hilferuf; `pan` von -1 links bis 1 rechts */
-  cry(volume: number, pan: number) { this.play(cry, volume, pan); }
-  splash() { this.play(splash); }
-  chime() { this.play(chime); }
+  cry(volume: number, pan: number) { if (!this.speak('hilfe', volume, pan)) this.play(cry, volume, pan); }
+  /** Der Adler greift das Kind */
+  pickUp() { if (!this.speak('pickup', 0.75)) this.play(splash); }
+  /** Das Kind ist bei der Familie */
+  setDown() { if (!this.speak('absetzen', 0.75)) this.play(chime); }
   horn(volume: number, pan: number) { this.play(horn, volume, pan); }
 }
 
