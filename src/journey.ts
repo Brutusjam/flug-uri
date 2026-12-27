@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { STAND } from './eagle';
 import type { Controls, Flight } from './flight';
 import type { Houses } from './houses';
+import type { Sound } from './sound';
 import type { Trees } from './trees';
 import type { Walker } from './walk';
 import type { World } from './world';
@@ -39,7 +40,8 @@ export class Journey {
   private leash = 60;
   private message = '';
   private messageFor = 0;
-  private sound?: AudioContext;
+  /** Getragenes Kind: Landen geht nur am Ziel */
+  cargo: THREE.Vector3 | null = null;
 
   constructor(
     private readonly world: World,
@@ -47,6 +49,7 @@ export class Journey {
     private readonly walker: Walker,
     private readonly houses: Houses,
     private readonly trees: Trees,
+    private readonly sound: Sound,
   ) {
     this.feet.copy(flight.pos);
   }
@@ -63,7 +66,7 @@ export class Journey {
   }
   /** Taste und Text der möglichen Aktion */
   get offer(): [string, string] {
-    if (this.mode === 'ride') return this.landing ? ['E', 'Landen'] : ['', ''];
+    if (this.mode === 'ride') return this.landing ? ['E', this.cargo ? 'Kind absetzen' : 'Landen'] : ['', ''];
     if (this.mode !== 'foot') return ['', ''];
     const d = Math.hypot(this.flight.pos.x - this.feet.x, this.flight.pos.z - this.feet.z);
     if (this.bird === 'wait') return d < REACH ? ['E', 'Aufsteigen'] : ['E', `Näher rufen, der Adler wartet ${Math.round(d)} m entfernt`];
@@ -71,7 +74,7 @@ export class Journey {
     return d < REACH && this.bird === 'rest' ? ['E', 'Aufsteigen'] : ['E', 'Adler rufen'];
   }
 
-  private say(text: string) {
+  say(text: string) {
     this.message = text;
     this.messageFor = 2.6;
   }
@@ -81,7 +84,7 @@ export class Journey {
     this.mode = 'ride';
     this.bird = 'circle';
     this.perch = this.messageFor = 0;
-    this.landing = null;
+    this.landing = this.cargo = null;
     this.walker.speed = 0;
     this.feet.copy(this.flight.pos);
   }
@@ -96,6 +99,7 @@ export class Journey {
     if (this.mode === 'ride') {
       const high = flight.pos.y - this.world.height(flight.pos.x, flight.pos.z);
       const spot = this.ahead();
+      if (!spot && this.cargo) return this.say('Bring das Kind zur Familie am Ufer.');
       if (!spot) return this.say(high > LOW ? 'Flieg tiefer, um zu landen.' : 'Hier ist kein flacher Platz zum Landen.');
       this.spot.copy(spot);
       flight.forward(this.vel).multiplyScalar(flight.speed);
@@ -127,7 +131,7 @@ export class Journey {
   }
 
   /** Nächster Platz rund um einen Punkt, der `ok` erfüllt */
-  private search(x: number, z: number, r0: number, r1: number, flat: number, ok: (x: number, z: number) => boolean) {
+  search(x: number, z: number, r0: number, r1: number, flat: number, ok: (x: number, z: number) => boolean) {
     for (let r = r0; r <= r1; r += Math.max(3, r * 0.12)) {
       const n = r === 0 ? 1 : Math.min(28, Math.max(8, Math.round(r * 0.9)));
       for (let i = 0; i < n; i++) {
@@ -141,6 +145,7 @@ export class Journey {
 
   private ahead() {
     const { pos, yaw, speed } = this.flight;
+    if (this.cargo) return Math.hypot(this.cargo.x - pos.x, this.cargo.z - pos.z) < 280 && pos.y - this.cargo.y < 200 ? this.cargo : null;
     if (pos.y - this.world.height(pos.x, pos.z) > LOW) return null;
     const d = Math.min(70, speed * 0.8);
     return this.search(pos.x + Math.sin(yaw) * d, pos.z - Math.cos(yaw) * d, 0, 170, FLAT, (x, z) => {
@@ -180,30 +185,13 @@ export class Journey {
       if (!this.walker.water(px, pz) && this.houses.top(px, pz, 2) === -Infinity) spot = new THREE.Vector3(px, this.world.height(px, pz), pz);
     }
     if (!spot) return this.say('Der Adler findet hier keinen Landeplatz. Geh ein Stück weiter.');
-    this.whistle();
+    this.sound.whistle();
     this.spot.copy(spot);
     const d = Math.hypot(spot.x - x, spot.z - z);
     this.leash = Math.max(60, d * 1.5);
     if (d > 25) this.say('Der Adler landet beim nächsten flachen Platz.');
     this.bird = 'come';
     this.time = 0;
-  }
-
-  private whistle() {
-    const ctx = (this.sound ??= new AudioContext());
-    void ctx.resume();
-    const t = ctx.currentTime + 0.02;
-    const o = ctx.createOscillator(), g = ctx.createGain();
-    o.frequency.setValueAtTime(1500, t);
-    o.frequency.exponentialRampToValueAtTime(2500, t + 0.16);
-    o.frequency.setValueAtTime(1900, t + 0.24);
-    o.frequency.exponentialRampToValueAtTime(2900, t + 0.42);
-    o.frequency.exponentialRampToValueAtTime(1700, t + 0.68);
-    g.gain.setValueAtTime(0, t);
-    for (const [at, v] of [[0.04, 0.07], [0.17, 0.05], [0.21, 0], [0.26, 0.08], [0.5, 0.06], [0.7, 0]]) g.gain.linearRampToValueAtTime(v, t + at);
-    o.connect(g).connect(ctx.destination);
-    o.start(t);
-    o.stop(t + 0.75);
   }
 
   // ---------- Auf- und Absteigen

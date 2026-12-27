@@ -2,15 +2,28 @@ import * as THREE from 'three';
 import { TriangleSoup, type V3 } from './mesh';
 import { common, shared } from './shaders';
 
-const SKIN: V3 = [0.93, 0.72, 0.58];
-const HAIR: V3 = [0.36, 0.21, 0.13];
-const HAIR_LIGHT: V3 = [0.45, 0.27, 0.16];
-const JACKET: V3 = [0.8, 0.3, 0.2];
-const TRIM: V3 = [0.95, 0.88, 0.72];
-const TROUSERS: V3 = [0.2, 0.27, 0.37];
-const BOOTS: V3 = [0.4, 0.26, 0.17];
+export interface Look {
+  skin: V3; hair: V3; hairLight: V3; jacket: V3; trim: V3; trousers: V3; boots: V3;
+  /** Langes Haar mit Haarreif */
+  long?: boolean;
+  pack?: boolean;
+}
 const PACK: V3 = [0.36, 0.43, 0.29];
 const MAT: V3 = [0.87, 0.68, 0.3];
+
+/** Das Mädchen: lange braune Haare, Wanderkleider, Rucksack */
+export const GIRL: Look = {
+  skin: [0.93, 0.72, 0.58], hair: [0.36, 0.21, 0.13], hairLight: [0.45, 0.27, 0.16], jacket: [0.8, 0.3, 0.2],
+  trim: [0.95, 0.88, 0.72], trousers: [0.2, 0.27, 0.37], boots: [0.4, 0.26, 0.17], long: true, pack: true,
+};
+export const CHILD: Look = {
+  skin: [0.94, 0.75, 0.62], hair: [0.8, 0.58, 0.28], hairLight: [0.88, 0.67, 0.36], jacket: [0.98, 0.78, 0.2],
+  trim: [0.98, 0.95, 0.86], trousers: [0.16, 0.5, 0.62], boots: [0.94, 0.75, 0.62],
+};
+export const PARENT: Look = {
+  skin: [0.85, 0.64, 0.5], hair: [0.2, 0.14, 0.11], hairLight: [0.28, 0.19, 0.14], jacket: [0.25, 0.5, 0.62],
+  trim: [0.93, 0.9, 0.8], trousers: [0.5, 0.42, 0.32], boots: [0.28, 0.2, 0.16],
+};
 
 type P3 = [number, number, number];
 const at = (p: P3, scale: P3 = [1, 1, 1], rot: P3 = [0, 0, 0]) =>
@@ -18,7 +31,7 @@ const at = (p: P3, scale: P3 = [1, 1, 1], rot: P3 = [0, 0, 0]) =>
 const ball = (d = 14) => new THREE.SphereGeometry(1, d, Math.round(d * 0.7));
 const tube = (top: number, bottom: number, h: number) => new THREE.CylinderGeometry(top, bottom, h, 12, 1);
 
-const material = () =>
+export const figureMaterial = () =>
   new THREE.ShaderMaterial({
     uniforms: { ...shared, uLight: { value: 1 } },
     vertexShader: `attribute vec3 color; varying vec3 vP, vN, vC; void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = mat3(modelMatrix) * normal; vC = color; gl_Position = projectionMatrix * viewMatrix * w; }`,
@@ -42,11 +55,13 @@ export interface Pose {
   airborne: boolean;
   /** Fahrtwind und Neigung im Flug, 0 bis 1 */
   wind: number;
+  /** Arme hoch und winken, 0 bis 1 */
+  wave?: number;
 }
 
-/** Mädchen mit langen braunen Haaren, 1.50 m gross. Ursprung zwischen den Füssen, Blick nach -z. */
-export class Girl extends THREE.Group {
-  private readonly mat = material();
+/** Bewegliche Figur, 1.50 m gross. Ursprung zwischen den Füssen, Blick nach -z. */
+export class Figure extends THREE.Group {
+  private readonly mat = figureMaterial();
   private readonly hips = new THREE.Group();
   private readonly torso = new THREE.Group();
   private readonly head = new THREE.Group();
@@ -59,9 +74,11 @@ export class Girl extends THREE.Group {
   private ride = 0;
   private air = 0;
   private blow = 0;
+  private hail = 0;
 
-  constructor() {
+  constructor(look: Look) {
     super();
+    const { skin: SKIN, hair: HAIR, hairLight: HAIR_LIGHT, jacket: JACKET, trim: TRIM, trousers: TROUSERS, boots: BOOTS } = look;
     const mesh = (s: TriangleSoup, parent: THREE.Object3D) => {
       const m = new THREE.Mesh(s.geometry(), this.mat);
       m.frustumCulled = false;
@@ -81,10 +98,12 @@ export class Girl extends THREE.Group {
     t.add(tube(0.055, 0.075, 0.07), at([0, 0.4, 0]), TRIM);
     t.add(tube(0.04, 0.045, 0.1), at([0, 0.43, 0]), SKIN);
     t.add(new THREE.BoxGeometry(0.018, 0.33, 0.012), at([0, 0.17, -0.117], [1, 1, 1], [-0.08, 0, 0]), TRIM);
+    if (look.pack) {
     t.add(ball(10), at([0, 0.17, 0.165], [0.125, 0.165, 0.085]), PACK);
     t.add(ball(10), at([0, 0.09, 0.235], [0.085, 0.075, 0.045]), PACK);
     t.add(tube(0.05, 0.05, 0.3), at([0, -0.03, 0.17], [1, 1, 1], [0, 0, Math.PI / 2]), MAT);
     for (const k of [1, -1]) t.add(new THREE.TorusGeometry(0.13, 0.014, 6, 14, Math.PI), at([0.085 * k, 0.21, 0.02], [1, 1.12, 1], [0, Math.PI / 2, 0]), BOOTS);
+    }
     mesh(t, this.torso);
 
     // Kopf
@@ -105,16 +124,16 @@ export class Girl extends THREE.Group {
     h.add(ball(18), at([0, 0.143, 0.022], [0.13, 0.13, 0.126]), HAIR);
     h.add(ball(12), at([0, 0.09, 0.055], [0.123, 0.135, 0.09]), HAIR);
     for (let i = -3; i <= 3; i++) h.add(ball(8), at([i * 0.029, 0.2 - Math.abs(i) * 0.012, -0.088 + Math.abs(i) * 0.012], [0.024, 0.042, 0.018], [0.35, 0, -i * 0.16]), i % 2 ? HAIR_LIGHT : HAIR);
-    for (const k of [1, -1]) {
+    if (look.long) for (const k of [1, -1]) {
       h.add(ball(10), at([0.112 * k, 0.05, -0.02], [0.024, 0.15, 0.036], [0, 0, 0.05 * k]), HAIR);
       h.add(ball(10), at([0.108 * k, -0.09, -0.045], [0.02, 0.1, 0.026], [0.12, 0, -0.08 * k]), HAIR_LIGHT);
     }
-    h.add(new THREE.TorusGeometry(0.132, 0.011, 6, 24, Math.PI), at([0, 0.13, -0.005], [1, 1.06, 1], [-0.25, 0, 0]), JACKET); // Haarreif
+    if (look.long) h.add(new THREE.TorusGeometry(0.132, 0.011, 6, 24, Math.PI), at([0, 0.13, -0.005], [1, 1.06, 1], [-0.25, 0, 0]), JACKET); // Haarreif
     mesh(h, this.head);
 
     // Langes Haar: Kette aus Gliedern, schwingt nach
     let parent: THREE.Object3D = this.head;
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < (look.long ? 5 : 0); i++) {
       const g = new THREE.Group();
       g.position.set(0, i ? -0.125 : 0.06, i ? 0 : 0.105);
       parent.add(g);
@@ -175,6 +194,7 @@ export class Girl extends THREE.Group {
     this.stride += (p.speed - this.stride) * ease(10);
     this.ride += ((p.riding ? 1 : 0) - this.ride) * ease(8);
     this.air += ((p.airborne ? 1 : 0) - this.air) * ease(12);
+    this.hail += ((p.wave ?? 0) - this.hail) * ease(7);
     this.blow += (Math.max(p.wind, Math.min(0.5, p.speed * 0.045)) - this.blow) * ease(4);
     const v = this.stride;
     const run = THREE.MathUtils.smoothstep(v, 4, 7.5);
@@ -203,7 +223,9 @@ export class Girl extends THREE.Group {
       shin.rotation.x = mix(knee, -1.25, R);
       const swing = mix(-q * (0.45 + run * 0.55) * go, 0.5, A);
       upper.rotation.set(mix(swing, 0.95 + p.wind * 0.2, R), 0, mix((0.13 + run * 0.08 + A * 0.7) * k, 0.12 * k, R));
-      lower.rotation.x = mix(0.18 + run * 1.15 * go + go * 0.12, 0.45, R);
+      lower.rotation.x = mix(mix(0.18 + run * 1.15 * go + go * 0.12, 0.45, R), 0.35, this.hail);
+      upper.rotation.x = mix(upper.rotation.x, 2.75, this.hail);
+      upper.rotation.z = mix(upper.rotation.z, (0.12 + 0.3 * Math.sin(this.clock * 6 + i)) * k, this.hail);
     });
 
     // Haar: hängt, schwingt beim Gehen und weht im Flug nach hinten

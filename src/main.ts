@@ -3,13 +3,15 @@ import './style.css';
 import { DetailMap } from './detail';
 import { Eagle, EAGLE_SCALE, SEAT } from './eagle';
 import { Controls, Flight } from './flight';
-import { Girl } from './girl';
+import { Figure, GIRL } from './figure';
 import { Grass } from './grass';
 import { Houses } from './houses';
 import { Journey } from './journey';
 import { Labels } from './labels';
+import { Rescue } from './rescue';
 import { shared } from './shaders';
 import { createSky } from './sky';
+import { Sound } from './sound';
 import { Terrain } from './terrain';
 import { Trees } from './trees';
 import { Walker } from './walk';
@@ -38,7 +40,7 @@ async function start() {
   const trees = new Trees(world);
   const houses = new Houses(world);
   const eagle = new Eagle();
-  const girl = new Girl();
+  const girl = new Figure(GIRL);
   const grass = new Grass(world);
   const detail = new DetailMap(world);
   scene.add(createSky(), terrain, trees, houses, grass, eagle);
@@ -46,7 +48,10 @@ async function start() {
   const cam = new THREE.PerspectiveCamera(52, 1, 2, 70000);
   const flight = new Flight(world, (x, z) => houses.top(x, z, 4));
   const walker = new Walker(world, [houses, trees]);
-  const journey = new Journey(world, flight, walker, houses, trees);
+  const sound = new Sound();
+  const journey = new Journey(world, flight, walker, houses, trees, sound);
+  const rescue = new Rescue(world, journey, flight, walker, eagle, sound);
+  scene.add(rescue);
   const controls = new Controls(canvas);
 
   // ---------- Auflösung passt sich der Rechenleistung an
@@ -88,13 +93,17 @@ async function start() {
     if (!t) return void (busy = false);
     busy = true;
     const el = (tag: string, cls: string, text: string) => Object.assign(document.createElement(tag), { className: cls, textContent: text });
-    toast.replaceChildren(el('span', 'what', `${t[0]} entdeckt`), el('strong', '', t[1]), el('span', '', t[2]));
+    toast.replaceChildren(el('span', 'what', t[0]), el('strong', '', t[1]), el('span', '', t[2]));
     toast.classList.add('on');
     setTimeout(() => { toast.classList.remove('on'); setTimeout(nextToast, 550); }, queue.length > 1 ? 1300 : 2600);
   };
-  const labels = new Labels($('tags'), world, (...t) => {
-    showCount();
+  rescue.onDone = (...t) => {
     queue.push(t);
+    if (!busy) nextToast();
+  };
+  const labels = new Labels($('tags'), world, (kind, name, detail) => {
+    showCount();
+    queue.push([`${kind} entdeckt`, name, detail]);
     if (!busy) nextToast();
   }, (x, z) => houses.top(x, z));
   showCount();
@@ -104,7 +113,7 @@ async function start() {
   const fwd = new THREE.Vector3(), aim = new THREE.Vector3(), hero = new THREE.Vector3();
   const airAt = new THREE.Vector3(), airTurn = new THREE.Quaternion(), footAt = new THREE.Vector3();
   const frustum = new THREE.Frustum(), pv = new THREE.Matrix4();
-  let footDist = 5, onFoot = 0, footY = 0, footUp = 0;
+  let footDist = 5, airLift = 0.33, onFoot = 0, footY = 0, footUp = 0;
   const airCamera = (e: (r: number) => number) => {
     const dy = Math.atan2(Math.sin(flight.yaw - eyeYaw.v), Math.cos(flight.yaw - eyeYaw.v));
     eyeYaw.v += dy * e(3.4);
@@ -113,7 +122,9 @@ async function start() {
     fwd.set(Math.sin(eyeYaw.v) * Math.cos(p), Math.sin(p), -Math.cos(eyeYaw.v) * Math.cos(p));
     const dist = 21 * controls.zoom;
     // Versatz senkrecht zur Blickrichtung, so bleibt der Adler auch im Steigflug im Bild
-    const lift = dist * 0.33;
+    // Hängt das Kind am Adler, geht die Kamera tiefer, damit man es sieht
+    airLift += ((rescue.state === 'carry' ? 0.04 : flight.prey && flight.pos.distanceTo(flight.prey) < 200 ? 0.16 : 0.33) - airLift) * e(1.8);
+    const lift = dist * airLift;
     airAt.copy(flight.pos).addScaledVector(fwd, -dist);
     airAt.x -= Math.sin(eyeYaw.v) * Math.sin(p) * lift;
     airAt.y += Math.cos(p) * lift;
@@ -193,6 +204,7 @@ async function start() {
     }
     girl.setLight(world.near.sunlit(journey.feet.x, journey.feet.z) * (journey.riding ? 0 : 1) + (journey.riding ? 1 : 0));
     girl.animate(dt, { speed: journey.riding ? 0 : walker.speed, riding: journey.riding, airborne: journey.airborne, wind: journey.riding ? Math.min(1, flight.speed / 110) : 0 });
+    rescue.animate(dt);
     follow(dt);
     shared.uCam.value.copy(cam.position);
     hero.copy(journey.onFoot ? journey.feet : flight.pos);
@@ -223,6 +235,30 @@ async function start() {
     air: [[['A', 'D'], 'Kurve'], [['W', 'S'], 'steigen, sinken'], [['Leertaste'], 'Flügelschlag'], [['Umschalt'], 'Sturzflug'], [['E'], 'landen'], [['Esc'], 'Pause']],
     foot: [[['W', 'A', 'S', 'D'], 'gehen'], [['Umschalt'], 'rennen'], [['Leertaste'], 'springen'], [['E'], 'Adler rufen'], [['Maus ziehen'], 'umschauen'], [['Esc'], 'Pause']],
   };
+  const task = $('task'), pin = $('pin'), pinText = pin.querySelector('span')!;
+  const pinAt = new THREE.Vector3();
+  const put = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
+  const showTask = () => {
+    const { title, left, target } = rescue;
+    task.classList.toggle('on', !!title);
+    task.classList.toggle('late', left !== null && left < 30);
+    if (title) put($('goal'), title);
+    put($('time'), left === null ? '' : `${Math.floor(Math.ceil(left) / 60)}:${String(Math.ceil(left) % 60).padStart(2, '0')}`);
+    pin.classList.toggle('on', !!target);
+    if (!target) return;
+    // Wegweiser: über dem Ziel oder am Bildrand in seiner Richtung
+    pinAt.copy(target.at).applyMatrix4(cam.matrixWorldInverse);
+    const behind = pinAt.z > -1;
+    let x: number, y: number;
+    if (behind) { x = Math.sign(pinAt.x || 1) * 2; y = 0; }
+    else { pinAt.applyMatrix4(cam.projectionMatrix); x = pinAt.x; y = pinAt.y; }
+    const out = Math.abs(x) > 0.88 || y > 0.68 || y < -0.6;
+    x = Math.max(-0.88, Math.min(0.88, x));
+    y = Math.max(-0.6, Math.min(0.68, y));
+    put(pinText, `${out && Math.abs(x) >= 0.88 ? (x < 0 ? '← ' : '') : ''}${target.text}, ${Math.round(target.at.distanceTo(hero) / 10) * 10} m${out && x >= 0.88 ? ' →' : ''}`);
+    pin.style.flexDirection = 'column-reverse';
+    pin.style.transform = `translate(${((x + 1) / 2) * innerWidth}px, ${((1 - y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+  };
   const showKeys = () => {
     footKeys = journey.onFoot;
     keys.replaceChildren(...KEYS[footKeys ? 'foot' : 'air'].map(([caps, what]) => {
@@ -239,14 +275,19 @@ async function start() {
     const ms = now - last;
     last = now;
     const dt = Math.min(0.05, ms / 1000);
-    if (playing) journey.update(dt, controls);
+    if (playing) {
+      journey.update(dt, controls);
+      rescue.update(dt, cam);
+    }
     draw(playing ? dt : dt * 0.6, 2);
     if (playing) {
-      labels.update(dt, cam, hero, innerWidth, innerHeight, toast.classList.contains('on'));
-      const note = journey.note || (flight.atEdge && journey.riding ? EDGE_NOTE : '');
+      labels.update(dt, cam, hero, innerWidth, innerHeight, toast.classList.contains('on'), !!rescue.title);
+      const note = journey.note || (flight.atEdge && journey.riding ? EDGE_NOTE : '') || rescue.note;
       if (note) hint.textContent = note;
       hint.classList.toggle('on', !!note);
-      const [k, t] = journey.offer;
+      const own = rescue.offer;
+      const [k, t] = own[1] ? own : journey.offer;
+      showTask();
       const text = k + t;
       if (text !== offered) {
         offered = text;
@@ -271,11 +312,14 @@ async function start() {
     $('tags').hidden = false;
     go.blur();
     showKeys();
+    sound.wake();
   };
   pause = () => {
     if (!playing) return;
     playing = false;
     controls.release();
+    sound.rest();
+    $('again').hidden = !rescue.saved;
     menu.inert = false;
     menu.classList.remove('gone');
     hud.hidden = true;
@@ -287,6 +331,12 @@ async function start() {
   go.disabled = false;
   go.focus();
   go.addEventListener('click', play);
+  $('again').addEventListener('click', () => {
+    journey.reset();
+    rescue.restart();
+    follow(0, true);
+    play();
+  });
   addEventListener('blur', () => pause());
   addEventListener('keydown', (e) => {
     if (sources.open) return;
@@ -294,9 +344,11 @@ async function start() {
     if (!playing || e.repeat) return;
     if (e.code === 'KeyE') journey.act();
     if (e.code === 'Space') journey.jump();
-    if (e.code === 'KeyR') { journey.reset(); follow(0, true); }
+    if (e.code === 'KeyH') rescue.act();
+    if (e.code === 'KeyM') journey.say(sound.toggle() ? 'Ton ein' : 'Ton aus');
+    if (e.code === 'KeyR') { journey.reset(); rescue.reset(); follow(0, true); }
   });
-  if (import.meta.env.DEV) Object.assign(window, { uri: { journey, walker, houses, trees, girl, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
+  if (import.meta.env.DEV) Object.assign(window, { uri: { rescue, sound, journey, walker, houses, trees, girl, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 
