@@ -1,0 +1,43 @@
+import * as THREE from 'three';
+
+export type V3 = [number, number, number];
+export const unit = (v: number[]): V3 => {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+
+/** Sammelt Dreiecke mit Normalen und Farben zu einer Geometrie. */
+export class TriangleSoup {
+  private p: number[] = [];
+  private n: number[] = [];
+  private c: number[] = [];
+  tri(a: V3, b: V3, c: V3, na: V3, nb: V3, nc: V3, ca: V3, cb: V3 = ca, cc: V3 = ca) {
+    this.p.push(...a, ...b, ...c);
+    this.n.push(...na, ...nb, ...nc);
+    this.c.push(...ca, ...cb, ...cc);
+  }
+  quad(a: V3, b: V3, c: V3, d: V3, n: V3, col: V3) {
+    this.tri(a, b, c, n, n, n, col);
+    this.tri(a, c, d, n, n, n, col);
+  }
+  attributes() {
+    return {
+      position: new THREE.Float32BufferAttribute(this.p, 3),
+      normal: new THREE.Float32BufferAttribute(this.n, 3),
+      color: new THREE.Float32BufferAttribute(this.c, 3),
+    };
+  }
+}
+
+export function instanced(base: ReturnType<TriangleSoup['attributes']>, extra: Record<string, THREE.InstancedBufferAttribute>) {
+  const g = new THREE.InstancedBufferGeometry();
+  for (const [k, a] of Object.entries({ ...base, ...extra })) g.setAttribute(k, a);
+  return g;
+}
+
+/** Kleiner, reproduzierbarer Zufallsgenerator */
+export function random(seed: number) {
+  let s = (Math.abs(seed | 0) % 2147483646) + 1;
+  for (let i = 0; i < 3; i++) s = (s * 16807) % 2147483647;
+  return () => (s = (s * 16807) % 2147483647) / 2147483647;
+}
