@@ -8,8 +8,9 @@ const REACH = 7500;
 const FULL = 1400; // bis hierhin steht jeder Baum, dahinter nimmt die Dichte mit 1/Distanz ab
 const DETAIL = 750;
 
-function conifer(sides: number, layers: number[][]) {
+function conifer(sides: number, layers: number[][], stem = 0) {
   const s = new TriangleSoup();
+  if (stem) trunk(s, stem, 0.018);
   for (const [y0, y1, r, d] of layers)
     for (let i = 0; i < sides; i++) {
       const a = (i / sides) * Math.PI * 2 + y0 * 9;
@@ -20,8 +21,21 @@ function conifer(sides: number, layers: number[][]) {
     }
   return s.attributes();
 }
-function broadleaf(detail: number, balls: number[][]) {
+/** Stamm; negatives Blau markiert die feste Rindenfarbe */
+function trunk(s: TriangleSoup, height: number, r: number) {
+  const bark: V3 = [0.36, 0.26, -0.19];
+  for (let i = 0; i < 6; i++) {
+    const [a, b] = [i, i + 1].map((k) => (k / 6) * Math.PI * 2);
+    const p = (g: number, y: number, k: number): V3 => [Math.cos(g) * r * k, y, Math.sin(g) * r * k];
+    const n = (g: number): V3 => [Math.cos(g), 0, Math.sin(g)];
+    s.tri(p(a, 0, 1.25), p(b, 0, 1.25), p(b, height, 0.7), n(a), n(b), n(b), bark);
+    s.tri(p(a, 0, 1.25), p(b, height, 0.7), p(a, height, 0.7), n(a), n(b), n(a), bark);
+  }
+}
+
+function broadleaf(detail: number, balls: number[][], stem = 0) {
   const s = new TriangleSoup();
+  if (stem) trunk(s, stem, 0.026);
   for (const [x, y, z, r] of balls) {
     const p = new THREE.IcosahedronGeometry(r, detail).attributes.position;
     for (let i = 0; i < p.count; i += 3) {
@@ -37,9 +51,9 @@ function broadleaf(detail: number, balls: number[][]) {
 
 const SHAPES = [
   // Tannen: nah, fern
-  [conifer(7, [[0.1, 0.56, 0.27, 0.62], [0.34, 0.78, 0.21, 0.8], [0.58, 1, 0.145, 1.05]]), conifer(4, [[0.08, 0.7, 0.26, 0.7], [0.45, 1, 0.18, 1]])],
+  [conifer(7, [[0.12, 0.56, 0.27, 0.62], [0.34, 0.78, 0.21, 0.8], [0.58, 1, 0.145, 1.05]], 0.2), conifer(4, [[0.08, 0.7, 0.26, 0.7], [0.45, 1, 0.18, 1]])],
   // Laubbäume: nah, fern
-  [broadleaf(1, [[0, 0.55, 0, 0.36], [0.2, 0.42, 0.1, 0.26], [-0.19, 0.45, -0.1, 0.27], [0.03, 0.76, -0.05, 0.24]]), broadleaf(0, [[0, 0.5, 0, 0.42], [0.05, 0.76, -0.05, 0.27]])],
+  [broadleaf(1, [[0, 0.55, 0, 0.36], [0.2, 0.42, 0.1, 0.26], [-0.19, 0.45, -0.1, 0.27], [0.03, 0.76, -0.05, 0.24]], 0.34), broadleaf(0, [[0, 0.5, 0, 0.42], [0.05, 0.76, -0.05, 0.27]])],
 ];
 const CONIFER = [[0.13, 0.37, 0.22], [0.17, 0.43, 0.23], [0.22, 0.48, 0.23], [0.11, 0.33, 0.23]];
 const LEAF = [[0.36, 0.6, 0.2], [0.28, 0.54, 0.21], [0.48, 0.66, 0.22]];
@@ -67,14 +81,16 @@ void main() {
   vec3 n = normal;
   n.xz = r * n.xz;
   vP = spot.xyz + q;
-  vC = lit(color * tint.rgb, dot(normalize(n), uSun), tint.a * cloudShadow(spot.xz));
+  vec3 base = color.b < 0. ? abs(color) : color * tint.rgb;
+  vC = lit(base, dot(normalize(n), uSun), tint.a * cloudShadow(spot.xz));
+  vC += base * vec3(.26, .30, .16) * smoothstep(70., 15., d); // unter den Kronen nicht zu dunkel
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
 }`,
     fragmentShader: common + `varying vec3 vP, vC; void main() { gl_FragColor = vec4(finish(haze(vC, vP)), 1.); }`,
   });
 
 interface Batch { meshes: THREE.Mesh[]; reach: Float32Array }
-interface Tile { x: number; z: number; y: number; batches: Batch[]; used: number }
+interface Tile { stems: Float32Array[]; x: number; z: number; y: number; batches: Batch[]; used: number }
 
 export class Trees extends THREE.Group {
   private readonly tiles = new Map<string, Tile>();
@@ -108,7 +124,7 @@ export class Trees extends THREE.Group {
         const z = z0 + b + rnd() * step;
         if (!near.contains(x, z, 15)) continue;
         const c = near.cover(x, z);
-        if (c[0] > 120 && c[1] < 60 && c[2] < 60) plant(x, z, true);
+        if (c[0] > 120 && c[1] < 60 && c[2] < 60 && c[3] < 20) plant(x, z, true);
       }
     // einzelne Bäume und Hecken in den Wiesen
     for (let k = 0; k < 55; k++) {
@@ -119,6 +135,7 @@ export class Trees extends THREE.Group {
       if (c[0] + c[1] + c[2] < 20 && near.height(x, z) < 1500) plant(x, z, false);
     }
     const batches: Batch[] = [];
+    const stems: Float32Array[] = [];
     lists.forEach((list, kind) => {
       if (!list.length) return;
       list.sort((p, q) => q[9] - p[9]);
@@ -131,6 +148,7 @@ export class Trees extends THREE.Group {
         tint.set(t.slice(4, 8).map((v) => Math.min(255, v * 255)), k * 4);
         form.set(t.slice(8, 10), k * 2);
       });
+      stems.push(spot);
       const extra = {
         spot: new THREE.InstancedBufferAttribute(spot, 4),
         tint: new THREE.InstancedBufferAttribute(tint, 4, true),
@@ -145,7 +163,26 @@ export class Trees extends THREE.Group {
       });
       batches.push({ meshes, reach: Float32Array.from(list, (t) => t[9]) });
     });
-    return { x: x0 + TILE / 2, z: z0 + TILE / 2, y: near.height(x0 + TILE / 2, z0 + TILE / 2), batches, used: this.frame };
+    return { stems, x: x0 + TILE / 2, z: z0 + TILE / 2, y: near.height(x0 + TILE / 2, z0 + TILE / 2), batches, used: this.frame };
+  }
+
+  /** Schiebt einen Kreis aus Baumstämmen heraus. */
+  pushOut(p: THREE.Vector3, radius: number) {
+    for (const di of [-3, 3])
+      for (const dj of [-3, 3]) {
+        const i = Math.floor((p.x + di) / TILE), j = Math.floor((p.z + dj) / TILE);
+        if ((di > 0 && i === Math.floor((p.x - 3) / TILE)) || (dj > 0 && j === Math.floor((p.z - 3) / TILE))) continue;
+        for (const s of this.tiles.get(`${i},${j}`)?.stems ?? [])
+          for (let k = 0; k < s.length; k += 4) {
+            const dx = p.x - s[k], dz = p.z - s[k + 2];
+            const r = radius + s[k + 3] * 0.02;
+            const d2 = dx * dx + dz * dz;
+            if (d2 >= r * r) continue;
+            const d = Math.sqrt(d2) || 0.01;
+            p.x += (dx / d) * (r - d);
+            p.z += (dz / d) * (r - d);
+          }
+      }
   }
 
   /** `budget`: wie viele neue Kacheln pro Bild entstehen dürfen */

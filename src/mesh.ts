@@ -20,6 +20,22 @@ export class TriangleSoup {
     this.tri(a, b, c, n, n, n, col);
     this.tri(a, c, d, n, n, n, col);
   }
+  /** Übernimmt eine fertige Geometrie, verschoben und eingefärbt. */
+  add(g: THREE.BufferGeometry, m: THREE.Matrix4, color: V3) {
+    const src = g.index ? g.toNonIndexed() : g;
+    const p = src.attributes.position, n = src.attributes.normal;
+    const nm = new THREE.Matrix3().getNormalMatrix(m);
+    const v = new THREE.Vector3();
+    const at = (i: number): V3 => v.fromBufferAttribute(p, i).applyMatrix4(m).toArray() as V3;
+    const no = (i: number): V3 => v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize().toArray() as V3;
+    for (let i = 0; i < p.count; i += 3) this.tri(at(i), at(i + 1), at(i + 2), no(i), no(i + 1), no(i + 2), color);
+    return this;
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry();
+    for (const [k, a] of Object.entries(this.attributes())) g.setAttribute(k, a);
+    return g;
+  }
   attributes() {
     return {
       position: new THREE.Float32BufferAttribute(this.p, 3),

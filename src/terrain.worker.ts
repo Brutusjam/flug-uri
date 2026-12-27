@@ -51,8 +51,8 @@ self.onmessage = async (ev: MessageEvent<GridJob>) => {
   for (let j = 0, k = 0; j < h; j++)
     for (let i = 0; i < w; i++, k++) {
       const at = (a: number, b: number) => H[Math.max(0, Math.min(h - 1, j + b)) * w + Math.max(0, Math.min(w - 1, i + a))];
-      const gx = (0.55 * (at(1, 0) - at(-1, 0))) / (2 * step) + (0.45 * (at(3, 0) - at(-3, 0))) / (6 * step);
-      const gz = (0.55 * (at(0, 1) - at(0, -1))) / (2 * step) + (0.45 * (at(0, 3) - at(0, -3))) / (6 * step);
+      const gx = (0.4 * (at(1, 0) - at(-1, 0))) / (2 * step) + (0.6 * (at(4, 0) - at(-4, 0))) / (8 * step);
+      const gz = (0.4 * (at(0, 1) - at(0, -1))) / (2 * step) + (0.6 * (at(0, 4) - at(0, -4))) / (8 * step);
       const l = 1 / Math.hypot(gx, 1, gz);
       shade[k * 4] = (-gx * l * 0.5 + 0.5) * 255;
       shade[k * 4 + 1] = (-gz * l * 0.5 + 0.5) * 255;

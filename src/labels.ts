@@ -17,7 +17,7 @@ export class Labels {
   private readonly v = new THREE.Vector3();
   private clock = 0;
 
-  constructor(private readonly root: HTMLElement, private readonly world: World, private readonly onFind: (title: string, name: string, detail: string) => void) {
+  constructor(private readonly root: HTMLElement, private readonly world: World, private readonly onFind: (title: string, name: string, detail: string) => void, private readonly roof: (x: number, z: number) => number) {
     this.tags = world.places.map((place) => {
       const y = place.k === 'peak' ? place.y : world.height(place.x, place.z);
       return { place, el: null, w: 0, h: 0, shown: false, blocked: false, checked: -1, found: false, at: new THREE.Vector3(place.x, y + LIFT[place.k], place.z) };
@@ -59,10 +59,18 @@ export class Labels {
       const y = eye.y + (at.y + 20 - eye.y) * f;
       if (y < this.world.height(eye.x + (at.x - eye.x) * f, eye.z + (at.z - eye.z) * f)) return true;
     }
+    // zu Fuss verdecken auch Häuser und Wald in der Nähe
+    const d = eye.distanceTo(at);
+    if (d > 200 && eye.y - this.world.height(eye.x, eye.z) < 12)
+      for (let s = 3; s < 130; s += 5) {
+        const f = s / d;
+        const x = eye.x + (at.x - eye.x) * f, y = eye.y + (at.y - eye.y) * f, z = eye.z + (at.z - eye.z) * f;
+        if (y < this.roof(x, z) || (this.world.near.cover(x, z)[0] > 120 && y < this.world.height(x, z) + 13)) return true;
+      }
     return false;
   }
 
-  update(dt: number, cam: THREE.PerspectiveCamera, eagle: THREE.Vector3, w: number, h: number, toast = false) {
+  update(dt: number, cam: THREE.PerspectiveCamera, hero: THREE.Vector3, w: number, h: number, toast = false) {
     this.clock += dt;
     const eye = cam.position;
     const cand: { t: Tag; x: number; y: number; p: number }[] = [];
@@ -81,7 +89,7 @@ export class Labels {
     }
     cand.sort((a, b) => a.p - b.p);
     // Platz für den Adler und für die Entdeckt-Meldung freihalten
-    this.v.copy(eagle).project(cam);
+    this.v.copy(hero).project(cam);
     const ex = ((this.v.x + 1) / 2) * w, ey = ((1 - this.v.y) / 2) * h;
     const boxes: number[][] = [[ex - h * 0.13, ey - h * 0.07, ex + h * 0.13, ey + h * 0.09]];
     if (toast) boxes.push([w / 2 - 210, h * 0.15 - 6, w / 2 + 210, h * 0.15 + 120]);
@@ -108,7 +116,7 @@ export class Labels {
       if (!t.place.find || t.found) continue;
       const big = t.place.n === 'Urnersee' ? 2.2 : 1;
       const [r, v] = FIND[t.place.k];
-      if (Math.hypot(t.at.x - eagle.x, t.at.z - eagle.z) < r * big && Math.abs(t.at.y - eagle.y) < v * big) {
+      if (Math.hypot(t.at.x - hero.x, t.at.z - hero.z) < r * big && Math.abs(t.at.y - hero.y) < v * big) {
         t.found = true;
         this.found++;
         this.element(t).classList.add('got');

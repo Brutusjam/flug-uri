@@ -1,13 +1,18 @@
 import * as THREE from 'three';
 import './style.css';
-import { Eagle } from './eagle';
+import { DetailMap } from './detail';
+import { Eagle, EAGLE_SCALE, SEAT } from './eagle';
 import { Controls, Flight } from './flight';
+import { Girl } from './girl';
+import { Grass } from './grass';
 import { Houses } from './houses';
+import { Journey } from './journey';
 import { Labels } from './labels';
 import { shared } from './shaders';
 import { createSky } from './sky';
 import { Terrain } from './terrain';
 import { Trees } from './trees';
+import { Walker } from './walk';
 import { loadWorld } from './world';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -33,10 +38,15 @@ async function start() {
   const trees = new Trees(world);
   const houses = new Houses(world);
   const eagle = new Eagle();
-  scene.add(createSky(), terrain, trees, houses, eagle);
+  const girl = new Girl();
+  const grass = new Grass(world);
+  const detail = new DetailMap(world);
+  scene.add(createSky(), terrain, trees, houses, grass, eagle);
 
   const cam = new THREE.PerspectiveCamera(52, 1, 2, 70000);
-  const flight = new Flight(world);
+  const flight = new Flight(world, (x, z) => houses.top(x, z, 4));
+  const walker = new Walker(world, [houses, trees]);
+  const journey = new Journey(world, flight, walker, houses, trees);
   const controls = new Controls(canvas);
 
   // ---------- Auflösung passt sich der Rechenleistung an
@@ -86,33 +96,77 @@ async function start() {
     showCount();
     queue.push(t);
     if (!busy) nextToast();
-  });
+  }, (x, z) => houses.top(x, z));
   showCount();
 
   // ---------- Kamera
   const eyeYaw = { v: flight.yaw, p: 0 };
-  const fwd = new THREE.Vector3(), aim = new THREE.Vector3();
+  const fwd = new THREE.Vector3(), aim = new THREE.Vector3(), hero = new THREE.Vector3();
+  const airAt = new THREE.Vector3(), airTurn = new THREE.Quaternion(), footAt = new THREE.Vector3();
   const frustum = new THREE.Frustum(), pv = new THREE.Matrix4();
-  const follow = (dt: number, snap = false) => {
-    const e = (r: number) => (snap ? 1 : 1 - Math.exp(-dt * r));
+  let footDist = 5, onFoot = 0, footY = 0, footUp = 0;
+  const airCamera = (e: (r: number) => number) => {
     const dy = Math.atan2(Math.sin(flight.yaw - eyeYaw.v), Math.cos(flight.yaw - eyeYaw.v));
     eyeYaw.v += dy * e(3.4);
     eyeYaw.p += (flight.pitch * 0.72 - eyeYaw.p) * e(3);
     const p = eyeYaw.p - 0.07;
     fwd.set(Math.sin(eyeYaw.v) * Math.cos(p), Math.sin(p), -Math.cos(eyeYaw.v) * Math.cos(p));
-    const dist = 13 * controls.zoom;
-    cam.position.copy(flight.pos).addScaledVector(fwd, -dist);
+    const dist = 21 * controls.zoom;
     // Versatz senkrecht zur Blickrichtung, so bleibt der Adler auch im Steigflug im Bild
-    const lift = dist * 0.35;
-    cam.position.x -= Math.sin(eyeYaw.v) * Math.sin(p) * lift;
-    cam.position.y += Math.cos(p) * lift;
-    cam.position.z += Math.cos(eyeYaw.v) * Math.sin(p) * lift;
-    cam.position.y = Math.max(cam.position.y, world.height(cam.position.x, cam.position.z) + 5);
-    aim.copy(cam.position).add(fwd);
-    cam.lookAt(aim);
+    const lift = dist * 0.33;
+    airAt.copy(flight.pos).addScaledVector(fwd, -dist);
+    airAt.x -= Math.sin(eyeYaw.v) * Math.sin(p) * lift;
+    airAt.y += Math.cos(p) * lift;
+    airAt.z += Math.cos(eyeYaw.v) * Math.sin(p) * lift;
+    airAt.y = Math.max(airAt.y, world.height(airAt.x, airAt.z) + 5, houses.top(airAt.x, airAt.z, 2) + 2);
+    cam.position.copy(airAt);
+    cam.lookAt(aim.copy(airAt).add(fwd));
     cam.rotateZ(-flight.bank * 0.12);
-    const fov = 52 + Math.max(0, flight.speed - 100) * 0.09;
-    if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    airTurn.copy(cam.quaternion);
+  };
+  const footCamera = (e: (r: number) => number) => {
+    // Höhe leicht geglättet, damit Stufen im Gelände nicht wackeln
+    footY += (journey.feet.y - footY) * e(12);
+    aim.set(journey.feet.x, footY + 1.3, journey.feet.z);
+    const { camYaw } = walker;
+    const want = 5.2 * controls.zoom;
+    const reach = (pitch: number) => {
+      fwd.set(Math.sin(camYaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(camYaw) * Math.cos(pitch));
+      for (let d = 0.6; d <= want; d += 0.3) {
+        const x = aim.x - fwd.x * d, y = aim.y - fwd.y * d, z = aim.z - fwd.z * d;
+        if (y < world.height(x, z) + 0.35 || y < houses.top(x, z, 0.3)) return Math.max(0.6, d - 0.3);
+      }
+      return want;
+    };
+    // Steigt das Gelände hinter der Figur an, schaut die Kamera steiler von oben
+    let up = 0;
+    while (up < 0.75 && reach(Math.min(1.2, walker.camPitch + up)) < want * 0.75) up += 0.15;
+    footUp += (up - footUp) * e(3);
+    const free = reach(Math.min(1.2, walker.camPitch + footUp));
+    footDist = free < footDist ? free : footDist + (free - footDist) * e(3);
+    footAt.copy(aim).addScaledVector(fwd, -footDist);
+    footAt.y = Math.max(footAt.y, world.height(footAt.x, footAt.z) + 0.3);
+    cam.position.copy(footAt);
+    cam.lookAt(aim);
+  };
+  const follow = (dt: number, snap = false) => {
+    const e = (r: number) => (snap ? 1 : 1 - Math.exp(-dt * r));
+    onFoot = Math.max(0, Math.min(1, snap ? +journey.onFoot : onFoot + (journey.onFoot ? dt : -dt) / 1.1));
+    const m = onFoot * onFoot * (3 - 2 * onFoot);
+    if (onFoot === 0) footY = journey.feet.y;
+    if (m < 1) airCamera(e);
+    else eyeYaw.v = walker.camYaw;
+    if (m > 0) {
+      footCamera(e);
+      if (m < 1) {
+        cam.position.lerpVectors(airAt, footAt, m);
+        cam.position.y = Math.max(cam.position.y, world.height(cam.position.x, cam.position.z) + 0.4);
+        cam.quaternion.slerpQuaternions(airTurn, cam.quaternion, m);
+      }
+    }
+    const fov = 52 + (1 - m) * Math.max(0, flight.speed - 100) * 0.09;
+    const close = m > 0 ? 0.35 : 2;
+    if (Math.abs(cam.fov - fov) > 0.05 || cam.near !== close) { cam.fov = fov; cam.near = close; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
   };
@@ -124,10 +178,32 @@ async function start() {
     clock += dt;
     shared.uT.value = clock;
     eagle.position.copy(flight.pos);
-    eagle.rotation.set(flight.pitch * 0.9 + 0.05, -flight.yaw, -flight.bank);
-    eagle.animate(dt, flight.flapping, flight.diving);
+    eagle.rotation.set(flight.pitch * 0.9 + 0.05 + journey.perch * 0.14, -flight.yaw, -flight.bank);
+    eagle.animate(dt, flight.flapping, flight.diving, journey.perch);
+    if (journey.riding) {
+      if (girl.parent !== eagle) eagle.add(girl);
+      girl.scale.setScalar(1 / EAGLE_SCALE);
+      girl.position.copy(SEAT).setY(SEAT.y - 0.72 / EAGLE_SCALE);
+      girl.rotation.set(0, 0, 0);
+    } else {
+      if (girl.parent !== scene) scene.add(girl);
+      girl.scale.setScalar(1);
+      girl.position.copy(journey.feet);
+      girl.rotation.set(0, -walker.yaw, 0);
+    }
+    girl.setLight(world.near.sunlit(journey.feet.x, journey.feet.z) * (journey.riding ? 0 : 1) + (journey.riding ? 1 : 0));
+    girl.animate(dt, { speed: journey.riding ? 0 : walker.speed, riding: journey.riding, airborne: journey.airborne, wind: journey.riding ? Math.min(1, flight.speed / 110) : 0 });
     follow(dt);
     shared.uCam.value.copy(cam.position);
+    hero.copy(journey.onFoot ? journey.feet : flight.pos);
+    const [b0, b1] = shared.uBlob.value;
+    b0.set(journey.feet.x, journey.feet.z, 0.5, journey.riding ? 0 : 0.55);
+    const high = flight.pos.y - world.height(flight.pos.x, flight.pos.z);
+    b1.set(flight.pos.x, flight.pos.z, 2.6 + high * 0.08, 0.5 * Math.max(0, 1 - high / 70));
+    const above = cam.position.y - world.height(cam.position.x, cam.position.z);
+    detail.update(hero.x, hero.z, above < 260);
+    cam.getWorldDirection(fwd).setY(0).normalize();
+    grass.update(aim.copy(hero).addScaledVector(fwd, 20), journey.riding ? null : journey.feet, above < 45);
     terrain.update(cam.position, frustum);
     houses.update(cam.position, frustum);
     const missing = trees.update(cam.position, frustum, budget);
@@ -140,25 +216,52 @@ async function start() {
 
   let last = performance.now();
   let hudAt = 0;
+  let offered = '', footKeys = false, keysTimer = 0;
+  const act = $('act'), keys = $('keys');
+  const EDGE_NOTE = 'Hier endet das Gebiet der ersten Etappe, der Adler kehrt um.';
+  const KEYS: Record<'air' | 'foot', [string[], string][]> = {
+    air: [[['A', 'D'], 'Kurve'], [['W', 'S'], 'steigen, sinken'], [['Leertaste'], 'Flügelschlag'], [['Umschalt'], 'Sturzflug'], [['E'], 'landen'], [['Esc'], 'Pause']],
+    foot: [[['W', 'A', 'S', 'D'], 'gehen'], [['Umschalt'], 'rennen'], [['Leertaste'], 'springen'], [['E'], 'Adler rufen'], [['Maus ziehen'], 'umschauen'], [['Esc'], 'Pause']],
+  };
+  const showKeys = () => {
+    footKeys = journey.onFoot;
+    keys.replaceChildren(...KEYS[footKeys ? 'foot' : 'air'].map(([caps, what]) => {
+      const s = document.createElement('span');
+      s.append(...caps.map((c) => Object.assign(document.createElement('kbd'), { textContent: c })), ` ${what}`);
+      return s;
+    }));
+    keys.classList.remove('gone');
+    clearTimeout(keysTimer);
+    keysTimer = window.setTimeout(() => keys.classList.add('gone'), 12000);
+  };
   const loop = (now: number) => {
     requestAnimationFrame(loop);
     const ms = now - last;
     last = now;
     const dt = Math.min(0.05, ms / 1000);
-    if (playing) flight.update(dt, controls);
+    if (playing) journey.update(dt, controls);
     draw(playing ? dt : dt * 0.6, 2);
     if (playing) {
-      labels.update(dt, cam, flight.pos, innerWidth, innerHeight, toast.classList.contains('on'));
-      hint.classList.toggle('on', flight.atEdge);
+      labels.update(dt, cam, hero, innerWidth, innerHeight, toast.classList.contains('on'));
+      const note = journey.note || (flight.atEdge && journey.riding ? EDGE_NOTE : '');
+      if (note) hint.textContent = note;
+      hint.classList.toggle('on', !!note);
+      const [k, t] = journey.offer;
+      const text = k + t;
+      if (text !== offered) {
+        offered = text;
+        if (text) act.replaceChildren(...(k ? [Object.assign(document.createElement('kbd'), { textContent: k }), ' '] : []), t);
+        act.classList.toggle('on', !!text);
+      }
+      if (journey.onFoot !== footKeys) showKeys();
       if ((hudAt += dt) > 0.12) {
         hudAt = 0;
-        $('alt').textContent = String(Math.round(flight.pos.y));
-        $('dir').textContent = COMPASS[((Math.round(flight.yaw / (Math.PI / 4)) % 8) + 8) % 8];
+        $('alt').textContent = String(Math.round(hero.y));
+        $('dir').textContent = COMPASS[((Math.round((journey.onFoot ? walker.camYaw : flight.yaw) / (Math.PI / 4)) % 8) + 8) % 8];
       }
     }
     if (document.visibilityState === 'visible') adapt(ms);
   };
-  hint.textContent = 'Hier endet das Gebiet der ersten Etappe, der Adler kehrt um.';
 
   const play = () => {
     playing = true;
@@ -167,7 +270,7 @@ async function start() {
     hud.hidden = false;
     $('tags').hidden = false;
     go.blur();
-    setTimeout(() => $('keys').classList.add('gone'), 12000);
+    showKeys();
   };
   pause = () => {
     if (!playing) return;
@@ -177,7 +280,7 @@ async function start() {
     menu.classList.remove('gone');
     hud.hidden = true;
     $('tags').hidden = true;
-    go.textContent = 'Weiterfliegen';
+    go.textContent = 'Weiter';
     go.focus();
   };
   go.textContent = 'Losfliegen';
@@ -188,9 +291,12 @@ async function start() {
   addEventListener('keydown', (e) => {
     if (sources.open) return;
     if (e.code === 'Escape') playing ? pause() : play();
-    if (e.code === 'KeyR' && playing) { flight.reset(); follow(0, true); }
+    if (!playing || e.repeat) return;
+    if (e.code === 'KeyE') journey.act();
+    if (e.code === 'Space') journey.jump();
+    if (e.code === 'KeyR') { journey.reset(); follow(0, true); }
   });
-  if (import.meta.env.DEV) Object.assign(window, { uri: { flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
+  if (import.meta.env.DEV) Object.assign(window, { uri: { journey, walker, houses, trees, girl, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 

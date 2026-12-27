@@ -52,6 +52,9 @@ varying vec3 vP;
 uniform sampler2D tShade, tMask;
 uniform highp sampler2D tFar;
 uniform vec4 uGrid, uSize, uHole, uFar;
+uniform vec4 uBlob[2];
+uniform vec4 uDetail;
+uniform sampler2D tDetail;
 
 vec3 water(vec3 p, float m, float light, float dist) {
   vec3 V = normalize(p - uCam);
@@ -97,29 +100,38 @@ void main() {
   float up = sqrt(max(0.02, 1. - dot(nxz, nxz)));
   vec3 N = vec3(nxz.x, up, nxz.y);
   float dist = length(vP - uCam);
-  vec3 m = texture2D(tMask, uv).rgb;
+  vec4 m = texture2D(tMask, uv);
 #ifdef NEAR
-  float ice = 0., road = m.b;
+  float ice = 0., road = m.b, stream = 0., path = 0., inside = 0.;
+  if (uDetail.w > .5) {
+    // In der Nähe ersetzt die scharfe Wegkarte die grobe Maske
+    vec2 du = (q - uDetail.xy) / uDetail.z;
+    inside = 1. - smoothstep(.80, .96, max(abs(du.x), abs(du.y)));
+    if (inside > 0.) {
+      vec2 warp = (vec2(fbm(q * .45), fbmB(q * .45)) - .5) * 1.1 / uDetail.z;
+      vec3 dt = texture2D(tDetail, (du + warp) * .5 + .5).rgb;
+      road = mix(road, dt.r, inside);
+      path = dt.g * inside;
+      stream = dt.b * inside;
+    }
+  }
 #else
-  float ice = m.b, road = 0.;
+  float ice = m.b, road = 0., stream = 0., path = 0., inside = 0.;
 #endif
   float light = sh.b * cloudShadow(q);
-  float wet = smoothstep(.45, .55, m.g) * (1. - smoothstep(.3, .7, m.r)); // Bäche im Wald bleiben unter den Bäumen
+#ifdef NEAR
+  for (int i = 0; i < 2; i++) light *= 1. - uBlob[i].w * smoothstep(uBlob[i].z, uBlob[i].z * .35, length(q - uBlob[i].xy));
+#endif
+  // Aus der Ferne bleiben Bäche im Wald unter den Bäumen, nah zählt die Wegkarte
+  float wet = smoothstep(.45, .55, m.g) * (1. - smoothstep(.3, .7, m.r));
+#ifdef NEAR
+  float bank = max(m.a + (fbm(q * .3) - .5) * .35, stream);
+  wet = mix(wet, smoothstep(.45, .55, bank) * (1. - smoothstep(.3, .6, max(road, path))), inside);
+#endif
   vec3 c = vec3(0.);
   if (wet < .99) {
-    float big = fbm(q * .0011), mid = fbm(q * .006 + 7.), fine = fbmB(q * .035);
-    // Wiesen
-    vec3 grass = mix(vec3(.45, .63, .29), vec3(.66, .73, .35), smoothstep(.38, .62, big * .6 + mid * .4));
-    grass = mix(grass, vec3(.35, .55, .30), smoothstep(.55, .7, mid) * .5);
-    // Felder im Talboden
-    float plain = smoothstep(.985, .998, up) * (1. - smoothstep(650., 900., vP.y));
-    vec2 r = mat2(.94, .34, -.34, .94) * q;
-    vec2 cell = floor(r / vec2(95., 190.) + vec2(0., .5 * mod(floor(r.x / 95.), 2.)));
-    float cr = ns(cell * 7.31 + .5);
-    vec3 field = mix(vec3(.47, .66, .31), vec3(.79, .78, .43), clamp(step(.62, cr) * .7 + cr * .25, 0., 1.));
-    grass = mix(grass, field, plain * .75);
-    // Alpweiden
-    grass = mix(grass, vec3(.66, .68, .33), smoothstep(1500., 2100., vP.y + big * 500. - 250.));
+    float mid = fbm(q * .006 + 7.), fine = fbmB(q * .035);
+    vec3 grass = meadow(q, vP.y, up);
     grass *= 1.01 + (.16 * smoothstep(.45, .55, fine) - .08) * mix(.3, 1., smoothstep(3500., 600., dist));
     grass *= 1. + (.10 * step(.5, fbm(q * .16)) - .05) * smoothstep(1500., 200., dist);
     // Fels
@@ -127,6 +139,8 @@ void main() {
     float crack = fbmB(vec2((abs(N.x) > abs(N.z) ? q.y : q.x) * .018, vP.y * .0035));
     vec3 rock = mix(vec3(.50, .49, .47), vec3(.74, .70, .60), smoothstep(.40, .56, strata));
     rock = mix(rock, vec3(.40, .42, .46), smoothstep(.52, .62, crack) * .6);
+    float close = smoothstep(120., 12., dist);
+    rock *= 1. + (fbm(vec2((abs(N.x) > abs(N.z) ? q.y : q.x) * .9, vP.y * 1.6)) - .5) * .5 * close;
     float steep = smoothstep(.80, .70, up + (mid - .5) * .22 - smoothstep(1900., 2700., vP.y) * .16);
     vec3 a = mix(grass, rock, steep);
     // Schnee und Gletscher
@@ -138,10 +152,14 @@ void main() {
     float crown = ns(q * .07) * .5 + ns(q * .16 + 4.) * .5;
     crown = mix(crown, ns(q * .02) * .5 + .25, smoothstep(5000., 14000., dist));
     a = mix(a, mix(vec3(.12, .33, .19), vec3(.25, .48, .22), smoothstep(.38, .66, crown)), forest * .97);
-    a = mix(a, vec3(.88, .83, .68), smoothstep(.3, .6, road) * .85 * (1. - forest * .6));
+    // Waldboden aus der Nähe: Nadeln, Moos und Licht
+    a = mix(a, mix(vec3(.27, .30, .17), vec3(.36, .44, .20), smoothstep(.42, .58, fbm(q * .8))), forest * smoothstep(220., 60., dist) * .8);
+    a *= 1. + (fbmB(q * 2.1) - .5) * .28 * close;
+    a = mix(a, vec3(.88, .83, .68), smoothstep(.3, .6, road) * .85 * (1. - forest * .6 * (1. - inside)));
+    a = mix(a, mix(vec3(.74, .64, .46), vec3(.86, .77, .58), smoothstep(.4, .6, fbm(q * 1.3))), smoothstep(.35, .6, path) * .9);
     c = lit(a, dot(N, uSun), light);
   }
-  if (wet > .01) c = mix(c, water(vP, m.g, light, dist), wet);
+  if (wet > .01) c = mix(c, water(vP, max(m.g, stream), light, dist), wet);
   gl_FragColor = vec4(finish(haze(c, vP)), 1.);
 }`;
 
@@ -158,7 +176,7 @@ class Layer {
     this.nodes.setUsage(THREE.DynamicDrawUsage);
     this.geo.setAttribute('node', this.nodes);
     const { x0, z0, step, w, h } = grid.meta;
-    this.root = CELLS * 2 ** (isNear ? 4 : 4);
+    this.root = CELLS * 2 ** (isNear ? 5 : 4);
     const farTex = world.far;
     const hole = world.near;
     const pad = 25;

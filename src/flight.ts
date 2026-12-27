@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STAND } from './eagle';
 import type { World } from './world';
 
 /** Tastatur und Maus: Pfeile/WASD, Leertaste, Umschalt, gehaltene Maustaste */
@@ -6,6 +7,8 @@ export class Controls {
   private readonly keys = new Set<string>();
   private mouse: [number, number] | null = null;
   zoom = 1;
+  private drag: [number, number] = [0, 0];
+  private last: [number, number] = [0, 0];
 
   constructor(surface: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -22,13 +25,30 @@ export class Controls {
       if (e.button) return;
       surface.setPointerCapture(e.pointerId);
       this.mouse = at(e);
+      this.last = [e.clientX, e.clientY];
     });
-    surface.addEventListener('pointermove', (e) => { if (this.mouse) this.mouse = at(e); });
+    surface.addEventListener('pointermove', (e) => {
+      if (!this.mouse) return;
+      this.mouse = at(e);
+      this.drag[0] += e.clientX - this.last[0];
+      this.drag[1] += e.clientY - this.last[1];
+      this.last = [e.clientX, e.clientY];
+    });
     for (const t of ['pointerup', 'pointercancel'] as const) surface.addEventListener(t, () => (this.mouse = null));
     surface.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.zoom = Math.max(0.65, Math.min(2.6, this.zoom * Math.exp(e.deltaY * 0.001)));
     }, { passive: false });
+  }
+  /** Mausweg bei gehaltener Taste seit dem letzten Abruf, in Pixeln */
+  takeDrag() {
+    const d = this.drag;
+    this.drag = [0, 0];
+    return d;
+  }
+  /** Laufrichtung: rechts/links, vor/zurück */
+  get walk(): [number, number] {
+    return [this.any('ArrowRight', 'KeyD') - this.any('ArrowLeft', 'KeyA'), this.any('ArrowUp', 'KeyW') - this.any('ArrowDown', 'KeyS')];
   }
   release() {
     this.keys.clear();
@@ -59,10 +79,12 @@ export class Flight {
   speed = 80;
   flapping = 0;
   diving = 0;
+  /** 0 direkt nach dem Abheben, danach 1: so lange darf der Adler tiefer fliegen als sonst */
+  rise = 1;
   /** true, solange der Adler am Rand des gebauten Gebiets umkehrt */
   atEdge = false;
 
-  constructor(private readonly world: World) {
+  constructor(private readonly world: World, private readonly roof: (x: number, z: number) => number) {
     this.reset();
   }
 
@@ -71,6 +93,9 @@ export class Flight {
     this.yaw = START.yaw;
     this.pitch = this.bank = 0;
     this.speed = 80;
+    this.rise = 1;
+    this.flapping = this.diving = 0;
+    this.atEdge = false;
   }
 
   /** Flugrichtung; yaw 0 = Norden, im Uhrzeigersinn */
@@ -79,11 +104,12 @@ export class Flight {
   }
 
   private floor(x: number, z: number) {
-    return this.world.height(x, z) + 9 + (this.world.near.cover(x, z)[0] > 120 ? 26 : 0);
+    return Math.max(this.world.height(x, z) + 9 + (this.world.near.cover(x, z)[0] > 120 ? 26 : 0), this.roof(x, z) + 5);
   }
 
   update(dt: number, c: { turn: number; climb: number; flap: number; dive: number }) {
     const ease = (r: number) => 1 - Math.exp(-dt * r);
+    this.rise = Math.min(1, this.rise + dt / 2.5);
     let turn = c.turn;
     // am Gebietsrand sanft zurück zur Mitte
     const { near } = this.world;
@@ -119,10 +145,10 @@ export class Flight {
     this.pos.addScaledVector(f, this.speed * dt);
     const g = this.floor(this.pos.x, this.pos.z);
     if (this.pos.y < g) {
-      this.pos.y += (g - this.pos.y) * ease(9);
+      this.pos.y += (g - this.pos.y) * ease(9 * this.rise ** 2);
       this.pitch = Math.max(this.pitch, 0.05);
     }
     // nie durch eine Felswand tauchen
-    this.pos.y = Math.max(this.pos.y, this.world.height(this.pos.x, this.pos.z) + 3);
+    this.pos.y = Math.max(this.pos.y, this.world.height(this.pos.x, this.pos.z) + STAND + (3 - STAND) * this.rise);
   }
 }

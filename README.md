@@ -1,8 +1,8 @@
 # Flug über Uri
 
-Eine Webapp, in der du als Steinadler über den Kanton Uri fliegst und Berge, Täler und Orte entdeckst. Gemalt wirkender Look, echtes Gelände und echte Namen von swisstopo.
+Eine Webapp, in der ein Mädchen auf einem Steinadler über den Kanton Uri fliegt, landet, zu Fuss weiterwandert und Berge, Täler und Orte entdeckt. Gemalt wirkender Look, echtes Gelände und echte Namen von swisstopo.
 
-**Stand: Etappe 1.** Urnersee, Altdorf und unteres Reusstal bis Amsteg. Entdeckte Orte bleiben erhalten, bis die Seite neu geladen wird.
+**Stand:** Etappe 1 mit Reiten und Wandern. Urnersee, Altdorf und unteres Reusstal bis Amsteg. Entdeckte Orte bleiben erhalten, bis die Seite neu geladen wird.
 
 ## Starten
 
@@ -15,21 +15,24 @@ npm run fliegen
 
 ## Steuerung
 
-| Eingabe | Wirkung |
-| --- | --- |
-| `A` `D` oder `←` `→` | Kurve |
-| `W` `S` oder `↑` `↓` | steigen, sinken |
-| Leertaste | Flügelschlag |
-| Umschalt | Sturzflug |
-| linke Maustaste halten | der Adler folgt dem Mauszeiger |
-| Mausrad | Abstand der Kamera |
-| `Esc` | Pause |
-| `R` | zurück zum Start |
+| Eingabe | Auf dem Adler | Zu Fuss |
+| --- | --- | --- |
+| `A` `D` oder `←` `→` | Kurve | seitwärts gehen |
+| `W` `S` oder `↑` `↓` | steigen, sinken | vor und zurück |
+| Leertaste | Flügelschlag | springen |
+| Umschalt | Sturzflug | rennen |
+| `E` | landen und absteigen | Adler rufen, aufsteigen |
+| linke Maustaste halten | der Adler folgt dem Mauszeiger | umschauen |
+| Mausrad | Abstand der Kamera | Abstand der Kamera |
+| `Esc` | Pause | Pause |
+| `R` | zurück zum Start | zurück zum Start |
+
+Gelandet wird überall, wo es flach genug ist: nicht an steilen Hängen, im Wasser, im dichten Wald oder auf Dächern. Beim Wandern kreist der Adler am Himmel und landet auf den Pfiff beim nächsten flachen Platz.
 
 ## Entwicklung
 
 - `npm run dev` startet die Entwicklungsversion, `npm run build` prüft die Typen und baut nach `dist`.
-- `npm run data` erzeugt `public/data` neu aus den swisstopo-Daten. Das Gebiet steht oben in `scripts/build-data.mjs`.
+- `npm run data` erzeugt `public/data` neu aus den swisstopo-Daten und lädt dafür beim ersten Mal rund 500 MB. Das Gebiet steht oben in `scripts/build-data.mjs`.
 
 | Datei | Aufgabe |
 | --- | --- |
@@ -37,11 +40,14 @@ npm run fliegen
 | `src/terrain.ts` | Gelände und Wasser, Detailstufen nach Entfernung |
 | `src/trees.ts`, `src/houses.ts`, `src/sky.ts`, `src/eagle.ts` | Wald, Häuser, Himmel, Adler |
 | `src/flight.ts` | Flugverhalten und Eingabe |
+| `src/journey.ts` | Reiten, Landen, Absteigen, Adler rufen |
+| `src/walk.ts`, `src/girl.ts` | Gehen mit Hindernissen, Figur und Bewegungen |
+| `src/grass.ts`, `src/detail.ts` | Gras und scharfe Wege in der Nähe |
 | `src/labels.ts` | Beschriftung und Entdecken |
 
 ## Quellen
 
-Abgeleitet von Daten des Bundesamts für Landestopografie swisstopo (swissALTIRegio, Basiskarte als Vektorkacheln, swissBOUNDARIES3D, swissNAMES3D), genutzt nach den [Nutzungsbedingungen für kostenlose Geodaten](https://www.swisstopo.admin.ch/de/nutzungsbedingungen-kostenlose-geodaten-und-geodienste). © swisstopo
+Abgeleitet von Daten des Bundesamts für Landestopografie swisstopo (swissALTI3D, swissALTIRegio, Basiskarte als Vektorkacheln, swissBOUNDARIES3D, swissNAMES3D), genutzt nach den [Nutzungsbedingungen für kostenlose Geodaten](https://www.swisstopo.admin.ch/de/nutzungsbedingungen-kostenlose-geodaten-und-geodienste). © swisstopo
 
 Quellenangabe zu swissALTIRegio: Bundesamt für Landestopografie swisstopo; Tarquini S., I. Isola, M. Favalli, A. Battistini, G. Dotta (2023). TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1). Istituto Nazionale di Geofisica e Vulcanologia (INGV). https://doi.org/10.13127/tinitaly/1.1; DGM Österreich, geoland.at; DGM1, Bayerische Vermessungsverwaltung – www.geodaten.bayern.de; DGM 1 Baden-Württemberg: LGL, www.lgl-bw.de, dl-de/by-2-0; RGEAlti, Institut National de l’information géographique et forestière, données originales téléchargées sur https://geoservices.ign.fr/rgealti#telechargement5m, mise à jour du juillet 2023
 

@@ -19,7 +19,7 @@ export class Grid {
   private readonly mw: number;
   private readonly mh: number;
 
-  constructor(readonly meta: GridMeta, readonly heights: Float32Array<ArrayBuffer>, readonly shade: Uint8Array<ArrayBuffer>, img: ImageBitmap) {
+  constructor(readonly meta: GridMeta, readonly heights: Float32Array<ArrayBuffer>, readonly shade: Uint8Array<ArrayBuffer>, img: ImageBitmap, solidWater?: ImageBitmap) {
     this.x1 = meta.x0 + meta.w * meta.step;
     this.z1 = meta.z0 + meta.h * meta.step;
     this.heightTex = new THREE.DataTexture(heights, meta.w, meta.h, THREE.RedFormat, THREE.FloatType);
@@ -34,6 +34,12 @@ export class Grid {
     const g = c.getContext('2d', { willReadFrequently: true })!;
     g.drawImage(img, 0, 0);
     this.mask = g.getImageData(0, 0, img.width, img.height).data;
+    if (solidWater) {
+      // Alpha: Seen und Flüsse, in denen man nicht gehen kann
+      g.drawImage(solidWater, 0, 0);
+      const w = g.getImageData(0, 0, img.width, img.height).data;
+      for (let i = 0; i < w.length; i += 4) this.mask[i + 3] = w[i + 1];
+    }
     this.mw = img.width;
     this.mh = img.height;
     this.maskTex = new THREE.DataTexture(new Uint8Array(this.mask.buffer as ArrayBuffer), this.mw, this.mh, THREE.RGBAFormat);
@@ -57,8 +63,13 @@ export class Grid {
     const a = u - i;
     const b = v - j;
     const k = j * w + i;
+    // gleiche Dreiecke wie das gezeichnete Gelände, damit Füsse auf dem Boden stehen
     const H = this.heights;
-    return (H[k] * (1 - a) + H[k + 1] * a) * (1 - b) + (H[k + w] * (1 - a) + H[k + w + 1] * a) * b;
+    const right = H[k + 1];
+    const below = H[k + w];
+    if (a + b <= 1) return H[k] + a * (right - H[k]) + b * (below - H[k]);
+    const far = H[k + w + 1];
+    return far + (1 - a) * (below - far) + (1 - b) * (right - far);
   }
 
   /** 0 = im Schatten der Berge, 1 = in der Sonne */
@@ -69,24 +80,30 @@ export class Grid {
     return this.shade[(j * w + i) * 4 + 2] / 255;
   }
 
-  /** Bodenbedeckung: Index in die Maske (RGBA) oder -1 */
-  cover(x: number, z: number): [number, number, number] {
+  /** Bodenbedeckung 0 bis 255: Wald, Wasser samt Bächen, Strasse, tiefes Wasser */
+  cover(x: number, z: number): [number, number, number, number] {
     const i = Math.floor(((x - this.meta.x0) / (this.x1 - this.meta.x0)) * this.mw);
     const j = Math.floor(((z - this.meta.z0) / (this.z1 - this.meta.z0)) * this.mh);
-    if (i < 0 || j < 0 || i >= this.mw || j >= this.mh) return [0, 0, 0];
+    if (i < 0 || j < 0 || i >= this.mw || j >= this.mh) return [0, 0, 0, 0];
     const k = (j * this.mw + i) * 4;
-    return [this.mask[k], this.mask[k + 1], this.mask[k + 2]];
+    return [this.mask[k], this.mask[k + 1], this.mask[k + 2], this.mask[k + 3]];
   }
 }
 
 export class World {
-  constructor(readonly near: Grid, readonly far: Grid, readonly places: Place[], readonly houses: Float32Array) {}
+  constructor(readonly near: Grid, readonly far: Grid, readonly places: Place[], readonly houses: Float32Array, readonly ways: Int32Array) {}
   height(x: number, z: number) {
     return this.near.contains(x, z, 10) ? this.near.height(x, z) : this.far.height(x, z);
   }
 }
 
 const url = (f: string) => new URL(`data/${f}`, document.baseURI).href;
+
+const unzipped = (file: string) =>
+  fetch(url(file)).then((r) => {
+    if (!r.ok) throw new Error(`${file}: ${r.status}`);
+    return new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  });
 
 async function loadBitmap(file: string) {
   const r = await fetch(url(file));
@@ -111,12 +128,14 @@ export async function loadWorld(progress: (done: number) => void): Promise<World
   const info = (await r.json()) as { near: GridMeta; far: GridMeta; places: Place[] };
   progress(++done / 6);
   const sun = SUN.toArray() as [number, number, number];
-  const [near, far, nm, fm, houses] = await Promise.all([
+  const [near, far, nm, fm, nw, houses, ways] = await Promise.all([
     step(runWorker({ meta: info.near, url: url('near.bin'), sun })),
     step(runWorker({ meta: info.far, url: url('far.bin'), sun })),
     step(loadBitmap('near-mask.png')),
     loadBitmap('far-mask.png'),
-    step(fetch(url('houses.bin')).then((h) => new Response(h.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())),
+    loadBitmap('near-water.png'),
+    step(unzipped('houses.bin')),
+    unzipped('ways.bin'),
   ]);
-  return new World(new Grid(info.near, near.heights, near.shade, nm), new Grid(info.far, far.heights, far.shade, fm), info.places, new Float32Array(houses));
+  return new World(new Grid(info.near, near.heights, near.shade, nm, nw), new Grid(info.far, far.heights, far.shade, fm), info.places, new Float32Array(houses), new Int32Array(ways));
 }

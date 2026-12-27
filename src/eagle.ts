@@ -2,6 +2,13 @@ import * as THREE from 'three';
 import { TriangleSoup, random, unit, type V3 } from './mesh';
 import { common, shared } from './shaders';
 
+/** Gross genug, um ein Mädchen zu tragen: rund 15 m Spannweite */
+export const EAGLE_SCALE = 5.5;
+/** Höhe der Körpermitte über dem Boden, wenn der Adler steht */
+export const STAND = 1.03;
+/** Sitzplatz auf dem Rücken, in Adler-Einheiten */
+export const SEAT = new THREE.Vector3(0, 0.13, -0.19);
+
 const DARK: V3 = [0.17, 0.13, 0.12];
 const BROWN: V3 = [0.31, 0.22, 0.17];
 const MID: V3 = [0.43, 0.31, 0.21];
@@ -97,6 +104,14 @@ function build() {
       const R = p[1] + (q[1] - p[1]) * f;
       feather(vec(Math.sin(a) * R, Math.cos(a) * R * 0.9 + 0.026, z), vec(0, -0.03, 1), vec(Math.sin(a), Math.cos(a), 0), 0.105, 0.055, z < -0.2 ? GOLD : MID, z < -0.2 ? mix(GOLD, MID, 0.5) : mix(BROWN, MID, rnd() * 0.6), 0, 0.6);
     }
+  // Beine und Fänge, im Flug eingezogen
+  for (const k of [1, -1]) {
+    const leg = (x: number, y: number, z: number, sx: number, sy: number, sz: number, c: V3) =>
+      s.add(new THREE.SphereGeometry(1, 8, 6), new THREE.Matrix4().compose(vec(x * k, y, z), new THREE.Quaternion(), vec(sx, sy, sz)), c);
+    leg(0.055, -0.105, -0.02, 0.034, 0.05, 0.042, MID);
+    leg(0.055, -0.15, -0.025, 0.013, 0.04, 0.014, [0.92, 0.72, 0.24]);
+    for (const [x, z] of [[0.034, -0.075], [0.055, -0.085], [0.074, -0.075], [0.055, 0.015]]) leg(x, -0.183, z, 0.011, 0.01, 0.03, [0.92, 0.72, 0.24]);
+  }
   // Schnabel
   const beak: V3 = [0.95, 0.75, 0.2];
   const hook: V3 = [0.2, 0.18, 0.18];
@@ -104,9 +119,7 @@ function build() {
     s.tri([0, 0.075, -0.515], [0.026 * k, 0.045, -0.51], [0, 0.03, -0.6], [0, 1, 0], [k, 0, 0], [0, 0, -1], beak, beak, hook);
     s.tri([0.026 * k, 0.045, -0.51], [0, 0.012, -0.51], [0, 0.03, -0.6], [k, 0, 0], [0, -1, 0], [0, -1, 0], beak, beak, hook);
   }
-  const g = new THREE.BufferGeometry();
-  for (const [k, a] of Object.entries(s.attributes())) g.setAttribute(k, a);
-  return g;
+  return s.geometry();
 }
 
 export class Eagle extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
@@ -118,11 +131,12 @@ export class Eagle extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial
     super(
       build(),
       new THREE.ShaderMaterial({
-        uniforms: { ...shared, uWing: { value: new THREE.Vector3() } },
+        uniforms: { ...shared, uWing: { value: new THREE.Vector3() }, uPerch: { value: 0 } },
         side: THREE.DoubleSide,
         vertexShader: /* glsl */ `
 attribute vec3 color;
 uniform vec3 uWing; // Phase, Schlagstärke, angelegt
+uniform float uPerch; // 1 = steht am Boden, Flügel gefaltet
 varying vec3 vP, vN, vC;
 void main() {
   vec3 q = position, n = normal;
@@ -131,8 +145,11 @@ void main() {
   float f = uWing.z * smoothstep(0., .5, r);
   q.x -= k * r * .42 * uWing.z;
   q.z += r * .55 * f;
+  q.x = mix(q.x, k * (.09 + r * .17), uPerch * step(.0001, r));
+  q.z += r * .30 * uPerch;
+  if (r == 0. && q.y < -.09) q.y = mix(-.07, q.y, uPerch);
   // Flügelschlag, die Spitze läuft nach
-  float a = uWing.y * sin(uWing.x - r * 1.5) + .16 - .10 * uWing.z;
+  float a = uWing.y * sin(uWing.x - r * 1.5) + .16 - .10 * uWing.z - .75 * uPerch;
   float c = cos(a * smoothstep(0., .35, r)), s = sin(a * smoothstep(0., .35, r));
   float x = abs(q.x) - .09;
   if (r > 0.) {
@@ -158,15 +175,17 @@ void main() {
 }`,
       }),
     );
-    this.scale.setScalar(2.2);
+    this.scale.setScalar(EAGLE_SCALE);
     this.rotation.order = 'YXZ';
     this.frustumCulled = false;
   }
 
-  animate(dt: number, flap: number, dive: number) {
+  animate(dt: number, flap: number, dive: number, perch = 0) {
+    const p = perch * perch * (3 - 2 * perch);
+    this.material.uniforms.uPerch.value = p;
     this.beat += (0.05 + flap * 0.62 - this.beat) * Math.min(1, dt * 5);
     this.fold += (dive - this.fold) * Math.min(1, dt * 4);
     this.phase += dt * (1.6 + flap * 7.5);
-    this.material.uniforms.uWing.value.set(this.phase, this.beat * (1 - this.fold), this.fold);
+    this.material.uniforms.uWing.value.set(this.phase, this.beat * (1 - this.fold) * (1 - p), this.fold * (1 - p));
   }
 }
