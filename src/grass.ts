@@ -77,8 +77,10 @@ class Layer extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMateri
           uGrid: { value: new THREE.Vector4(meta.x0, meta.z0, meta.step, 0) },
           uSize: { value: new THREE.Vector2(meta.w * meta.step, meta.h * meta.step) },
           uFocus: { value: new THREE.Vector3() },
+          uNear: { value: new THREE.Vector3() },
           uFeet: { value: new THREE.Vector3(0, -1e4, 0) },
           uGrazed: { value: new THREE.Vector3(0, 0, 0) },
+          uInner: { value: inner },
         },
         side: THREE.DoubleSide,
         vertexShader: common + /* glsl */ `
@@ -88,7 +90,8 @@ uniform highp sampler2D tHeight;
 uniform sampler2D tShade, tMask, tDetail;
 uniform vec4 uGrid, uDetail;
 uniform vec2 uSize;
-uniform vec3 uFocus, uFeet, uGrazed;
+uniform vec3 uFocus, uNear, uFeet, uGrazed;
+uniform float uInner;
 varying vec3 vP, vC;
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float ground(vec2 p) {
@@ -111,7 +114,7 @@ void main() {
   float d = length(p - uFocus.xz);
   float size = smoothstep(${((N * STEP) / 2).toFixed(1)}, ${((N * STEP) / 3.2).toFixed(1)}, d);
   // die feine und die einfache Schicht gehen ineinander über
-  size *= smoothstep(${(inner * 0.75).toFixed(1)}, ${(inner + 0.01).toFixed(2)}, d);
+  size *= smoothstep(uInner * .75, uInner + .01, length(p - uNear.xz));
   if (size <= 0.) return;
   vec2 uv = (p - uGrid.xy) / uSize;
   vec4 m = textureLod(tMask, uv, 0.);
@@ -195,28 +198,41 @@ void main() {
 
 export class Grass extends THREE.Group {
   private readonly fields: Layer[];
+  private readonly fine: Layer[];
+  private readonly coarse: Layer[];
+  private readonly near = new THREE.Vector3();
+  private readonly far = new THREE.Vector3();
   constructor(world: World) {
     super();
     const split = (f: { n: number; step: number; inner: number }, shape: Shape, parts: number) =>
       Array.from({ length: parts * parts }, (_, i) => new Layer(world, f, shape, parts, [i % parts, Math.floor(i / parts)]));
-    this.fields = [
-      ...FIELDS.flatMap((f) => split(f, tuft(f), 4)),
-      ...split({ ...FLOWERS, inner: 0 }, tuft({ ...FLOWERS, blades: 0, bends: 0, inner: 0 }), 2),
-      ...split({ ...STONES, inner: 0 }, rock(), 2),
-    ];
+    const [fine, coarse] = FIELDS.map((f) => split(f, tuft(f), 4));
+    this.fine = [...fine, ...split({ ...FLOWERS, inner: 0 }, tuft({ ...FLOWERS, blades: 0, bends: 0, inner: 0 }), 2)];
+    this.coarse = coarse;
+    this.fields = [...this.fine, ...coarse, ...split({ ...STONES, inner: 0 }, rock(), 2)];
     this.add(...this.fields);
+  }
+
+  /** Sparsam: nur die einfachen Büschel, dafür bis vor die Füsse */
+  set lean(on: boolean) {
+    for (const f of this.fine) f.visible = !on;
+    for (const f of this.coarse) f.material.uniforms.uInner.value = on ? 0 : FIELDS[1].inner;
   }
 
   graze(at: THREE.Vector3 | null) {
     if (at) for (const { material } of this.fields) material.uniforms.uGrazed.value.set(at.x, at.z, 26);
   }
 
-  update(focus: THREE.Vector3, feet: THREE.Vector3 | null, visible: boolean) {
+  /** Die einfachen Büschel liegen vor der Figur, alles Feine rund um Figur und Kamera */
+  update(hero: THREE.Vector3, ahead: THREE.Vector3, feet: THREE.Vector3 | null, visible: boolean) {
     this.visible = visible;
+    this.near.copy(hero).addScaledVector(ahead, 6);
+    this.far.copy(hero).addScaledVector(ahead, 20);
     for (const field of this.fields) {
-      const u = field.material.uniforms;
+      const u = field.material.uniforms, focus = this.coarse.includes(field) ? this.far : this.near;
       field.position.copy(focus);
       u.uFocus.value.copy(focus);
+      u.uNear.value.copy(this.near);
       if (feet) u.uFeet.value.copy(feet);
       else u.uFeet.value.y = -1e4;
     }

@@ -16,7 +16,7 @@ const EDGE = 700;
 const REACH = 5.5;
 
 /**
- * Wo das Mädchen und der Adler gerade sind:
+ * Wo die Figur und der Adler gerade sind:
  * ride reiten, land anfliegen, off absteigen, foot zu Fuss, on aufsteigen.
  * Zu Fuss ist der Adler: rest noch am Boden, circle am Himmel, come im Anflug, wait bereit.
  */
@@ -158,7 +158,7 @@ export class Journey {
     });
   }
 
-  /** Kann das Mädchen in gerader Linie dorthin gehen? */
+  /** Kann die Figur in gerader Linie dorthin gehen? */
   walkable(x: number, z: number, a = this.feet) {
     const d = Math.hypot(x - a.x, z - a.z);
     const n = Math.ceil(d / 1.5);
@@ -179,7 +179,7 @@ export class Journey {
     this.come(spot);
   }
 
-  /** Kommt man zu Fuss nicht zum Adler, holt er das Mädchen dort ab, wo es steht. */
+  /** Kommt man zu Fuss nicht zum Adler, holt er die Figur dort ab, wo sie steht. */
   private come(at: THREE.Vector3 | null) {
     const { x, z } = this.feet;
     let spot = at;

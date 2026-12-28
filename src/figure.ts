@@ -424,6 +424,9 @@ export class Figure extends THREE.Group {
   animate(dt: number, p: Pose) {
     const ease = (r: number) => 1 - Math.exp(-dt * r);
     this.clock += dt;
+    // Aus der Ferne ist die Figur kleiner als ein paar Bildpunkte
+    const at = this.matrixWorld.elements, eye = shared.uCam.value;
+    this.hips.visible = Math.hypot(at[12] - eye.x, at[13] - eye.y, at[14] - eye.z) < 500;
     if ((this.blink -= dt) < 0) this.blink = 2.2 + Math.random() * 3.6;
     this.eyes.scale.y = this.blink < 0.16 ? Math.max(0.08, Math.abs(this.blink - 0.08) / 0.08) : 1;
     this.stride += (p.speed - this.stride) * ease(10);

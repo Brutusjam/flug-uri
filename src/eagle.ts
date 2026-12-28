@@ -3,7 +3,7 @@ import { TriangleSoup, random, unit, type V3 } from './mesh';
 import { Sculpt, mixTo, smooth, type P3 } from './sculpt';
 import { common, shared } from './shaders';
 
-/** Gross genug, um ein Mädchen zu tragen: rund 15 m Spannweite */
+/** Gross genug, um ein Kind zu tragen: rund 15 m Spannweite */
 export const EAGLE_SCALE = 5.5;
 /** Höhe der Körpermitte über dem Boden, wenn der Adler steht */
 export const STAND = 1.03;

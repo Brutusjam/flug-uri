@@ -30,6 +30,11 @@
     <main id="menu">
       <h1>Flug über Uri</h1>
       <p class="lead">Du reitest auf einem Steinadler. Flieg vom Urnersee über Altdorf ins untere Reusstal, lande, wo es flach ist, und geh zu Fuss weiter.</p>
+      <fieldset id="rider">
+        <legend>Wer reitet auf dem Adler?</legend>
+        <label><input type="radio" name="rider" value="ina" /><canvas width="224" height="224" aria-hidden="true"></canvas><span>Ina</span></label>
+        <label><input type="radio" name="rider" value="julian" /><canvas width="224" height="224" aria-hidden="true"></canvas><span>Julian</span></label>
+      </fieldset>
       <div class="how">
         <dl>
           <dt>Auf dem Adler</dt>
@@ -52,9 +57,11 @@
         </dl>
       </div>
       <p class="more">Pfeiltasten gehen auch. Mausrad: Abstand der Kamera, <kbd>Esc</kbd> Pause, <kbd>R</kbd> zurück zum Start, <kbd>M</kbd> Ton aus und ein, <kbd>B</kbd> Tierbuch.</p>
-      <button id="go" type="button" disabled>Uri wird geladen …</button>
-      <button id="animals" class="second" type="button">Tierbuch</button>
-      <button id="again" class="second" type="button" hidden>Kind im Urnersee nochmals retten</button>
+      <div class="start">
+        <button id="go" type="button" disabled>Uri wird geladen …</button>
+        <button id="animals" class="second" type="button">Tierbuch</button>
+        <button id="again" class="second" type="button" hidden>Kind im Urnersee nochmals retten</button>
+      </div>
       <p id="error" role="alert"></p>
     </main>
 

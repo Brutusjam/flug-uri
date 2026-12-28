@@ -7,8 +7,7 @@ export function createSky() {
     uniforms: shared,
     side: THREE.BackSide,
     depthWrite: false,
-    depthTest: false,
-    vertexShader: `varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); }`,
+    vertexShader: `varying vec3 vD; void main() { vD = position; gl_Position = (projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.)).xyww; }`,
     fragmentShader: common + /* glsl */ `
 varying vec3 vD;
 float az; // Anteil am Vollkreis
@@ -47,6 +46,6 @@ void main() {
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 24), mat);
   m.frustumCulled = false;
-  m.renderOrder = -10;
+  m.renderOrder = 3; // ganz am Schluss, nur wo noch nichts steht
   return m;
 }

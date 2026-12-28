@@ -53,6 +53,7 @@ uniform sampler2D tShade, tMask;
 uniform highp sampler2D tFar;
 uniform vec4 uGrid, uSize, uHole, uFar;
 uniform vec4 uBlob[2];
+uniform float uLean;
 uniform vec4 uDetail;
 uniform sampler2D tDetail;
 
@@ -86,7 +87,8 @@ vec3 water(vec3 p, float m, float light, float dist) {
   R.y = abs(R.y) + .01;
   vec3 rc = skyColor(R);
   if (lake) {
-    float t = 80.;
+    // sparsam: halb so viele, dafür längere Schritte
+    float t = 80., far = uLean > .5 ? 1.42 : 1.19;
     for (int i = 0; i < 26; i++) {
       vec3 h = p + R * t;
       float g = textureLod(tFar, (h.xz - uFar.xy) / uFar.zw, 0.).r;
@@ -95,7 +97,7 @@ vec3 water(vec3 p, float m, float light, float dist) {
         rc = haze(land, h);
         break;
       }
-      t = t * 1.19 + 25.;
+      t = t * far + 25.;
       if (h.y > 3300.) break;
     }
   }
@@ -167,6 +169,8 @@ void main() {
   float bank = max(m.a + (fbm(q * .3) - .5) * .35, stream);
   wet = mix(wet, smoothstep(.45, .55, bank) * (1. - smoothstep(.3, .6, max(road, path))), inside);
 #endif
+  // Am Urnersee fallen Felswände direkt ins Wasser: dort steigt der See nicht die Wand hoch
+  if (vP.y < 520.) wet *= mix(smoothstep(.62, .85, up), 1., smoothstep(436.5, 435., vP.y));
   vec3 c = vec3(0.);
   if (wet < .99) {
     float mid = fbm(q * .006 + 7.), fine = fbmB(q * .035);
@@ -253,6 +257,7 @@ class Layer {
     });
     this.mesh = new THREE.Mesh(this.geo, mat);
     this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2; // nach Wald, Häusern und Gras, so wird Verdecktes nicht berechnet
   }
 
   /** Tiefster und höchster Punkt einer Kachel, einmal berechnet */
