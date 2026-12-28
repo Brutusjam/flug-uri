@@ -18,6 +18,7 @@
       </div>
       <div id="task" role="timer"><span id="goal"></span><b id="time"></b><i id="mood" hidden><i></i></i></div>
       <div id="pin" aria-hidden="true"><i></i><span></span></div>
+      <button id="open" type="button"><kbd>Esc</kbd> Menü</button>
       <div id="finder" aria-hidden="true"><div></div></div>
       <div id="flash"></div>
       <p id="act"></p>
@@ -29,55 +30,99 @@
 
     <main id="menu">
       <h1>Flug über Uri</h1>
-      <p class="lead">Du reitest auf einem Steinadler. Flieg vom Urnersee über Altdorf ins untere Reusstal, lande, wo es flach ist, und geh zu Fuss weiter.</p>
-      <div class="choose">
-      <fieldset id="rider">
-        <legend>Wer reitet auf dem Adler?</legend>
-        <label><input type="radio" name="rider" value="ina" /><canvas width="224" height="224" aria-hidden="true"></canvas><span>Ina</span></label>
-        <label><input type="radio" name="rider" value="julian" /><canvas width="224" height="224" aria-hidden="true"></canvas><span>Julian</span></label>
-      </fieldset>
-      <div class="mood">
-        <label for="weather">Wetter</label>
-        <select id="weather"></select>
-        <label for="daytime">Tageszeit</label>
-        <select id="daytime"></select>
+      <nav id="nav" aria-label="Menü">
+        <button type="button" value="aufgaben">Aufgaben</button>
+        <button type="button" value="figur">Figur</button>
+        <button type="button" value="wetter">Wetter</button>
+        <button type="button" value="karte">Karte</button>
+        <button type="button" value="tierbuch">Tierbuch</button>
+        <button type="button" value="tasten">Tasten</button>
+        <button type="button" value="einstellungen">Einstellungen</button>
+      </nav>
+      <div id="pane">
+        <section id="p-aufgaben">
+          <h2>Was möchtest du tun?</h2>
+          <fieldset class="tasks">
+            <legend class="sr">Aufgabe</legend>
+            <label><input type="radio" name="task" value="frei" checked /><img src="/src/bilder/frei.jpg" alt="" width="480" height="270" /><strong>Frei erkunden</strong><span>Flieg und wandere, wohin du willst. Entdecke Berge, Täler und Dörfer.</span></label>
+            <label><input type="radio" name="task" value="rettung" /><img src="/src/bilder/rettung.jpg" alt="" width="480" height="270" /><strong>Rettung im Urnersee</strong><span>Ein Kind treibt im See. Hol es mit dem Adler und bring es zur Familie.</span></label>
+            <label><input type="radio" name="task" value="tiere" /><img src="/src/bilder/tiere.jpg" alt="" width="480" height="270" /><strong>Tierbeobachtung</strong><span>Such Tiere in den Bergen, schleich dich an und fotografiere sie.</span></label>
+          </fieldset>
+          <div id="hunt" hidden>
+            <h3>Welche Tiere suchst du?</h3>
+            <div id="kinds" class="chips" role="group" aria-label="Tierart"></div>
+            <p id="habitat"></p>
+          </div>
+          <p id="state" role="status"></p>
+        </section>
+        <section id="p-figur" hidden>
+          <h2>Wer reitet auf dem Adler?</h2>
+          <fieldset id="rider">
+            <legend class="sr">Figur</legend>
+            <label><input type="radio" name="rider" value="ina" /><canvas width="360" height="360" aria-hidden="true"></canvas><span>Ina</span></label>
+            <label><input type="radio" name="rider" value="julian" /><canvas width="360" height="360" aria-hidden="true"></canvas><span>Julian</span></label>
+          </fieldset>
+        </section>
+        <section id="p-wetter" hidden>
+          <h2>Wetter und Tageszeit</h2>
+          <h3>Wetter</h3>
+          <div id="weather" class="chips" role="group" aria-label="Wetter"></div>
+          <h3>Tageszeit</h3>
+          <div id="daytime" class="chips" role="group" aria-label="Tageszeit"></div>
+          <p>Das Wetter verändert nur Bild und Ton. Der Adler fliegt immer gleich gut.</p>
+        </section>
+        <section id="p-karte" hidden>
+          <h2>Karte</h2>
+          <p class="legend"><span><i class="me"></i>Hier bist du</span><span><i class="mark got"></i>Schon entdeckt</span><span><i class="aim"></i>Ziel der Aufgabe</span><span>Norden ist oben</span></p>
+          <div id="roll" tabindex="0" role="group" aria-label="Karte, zum Blättern"><canvas id="chart" role="img" aria-label="Karte vom Urnersee bis ins Reusstal"></canvas></div>
+        </section>
+        <section id="p-tierbuch" hidden>
+          <h2>Tierbuch</h2>
+          <div id="pages"></div>
+        </section>
+        <section id="p-tasten" hidden>
+          <h2>Tasten</h2>
+          <div class="how">
+            <dl>
+              <dt>Auf dem Adler</dt>
+              <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Kurve fliegen</dd></div>
+              <div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>steigen und sinken</dd></div>
+              <div><dt><kbd>Leertaste</kbd></dt><dd>Flügelschlag</dd></div>
+              <div><dt><kbd>Umschalt</kbd></dt><dd>Sturzflug</dd></div>
+              <div><dt><kbd>E</kbd></dt><dd>landen, absteigen</dd></div>
+              <div><dt>Maus ziehen</dt><dd>dem Zeiger folgen</dd></div>
+            </dl>
+            <dl>
+              <dt>Zu Fuss</dt>
+              <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>gehen</dd></div>
+              <div><dt><kbd>Umschalt</kbd></dt><dd>rennen</dd></div>
+              <div><dt><kbd>Leertaste</kbd></dt><dd>springen</dd></div>
+              <div><dt><kbd>C</kbd></dt><dd>schleichen</dd></div>
+              <div><dt><kbd>F</kbd></dt><dd>Kamera</dd></div>
+              <div><dt><kbd>E</kbd></dt><dd>Adler rufen, aufsteigen</dd></div>
+              <div><dt>Maus ziehen</dt><dd>umschauen</dd></div>
+            </dl>
+          </div>
+          <p class="more">Immer: <kbd>Esc</kbd> Menü, <kbd>K</kbd> Karte, <kbd>B</kbd> Tierbuch, <kbd>M</kbd> Ton aus und ein, <kbd>R</kbd> Aufgabe neu starten, <kbd>H</kbd> nochmals. Die Pfeiltasten gehen auch, das Mausrad ändert den Abstand der Kamera.</p>
+        </section>
+        <section id="p-einstellungen" hidden>
+          <h2>Einstellungen</h2>
+          <h3><label for="volume">Lautstärke</label></h3>
+          <input id="volume" type="range" min="0" max="100" step="5" />
+          <h3>Grafik</h3>
+          <div id="quality" class="chips" role="group" aria-label="Grafik"></div>
+          <p>«Automatisch» passt das Bild deinem Computer an. Ruckelt es, wähle «Sparsam».</p>
+          <h3>Beschriftung</h3>
+          <label class="check"><input id="names" type="checkbox" checked /> Namen von Bergen, Tälern und Orten anzeigen</label>
+          <button id="origins" class="second" type="button">Quellen der Daten</button>
+        </section>
       </div>
-      </div>
-      <div class="how">
-        <dl>
-          <dt>Auf dem Adler</dt>
-          <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>Kurve fliegen</dd></div>
-          <div><dt><kbd>W</kbd><kbd>S</kbd></dt><dd>steigen und sinken</dd></div>
-          <div><dt><kbd>Leertaste</kbd></dt><dd>Flügelschlag</dd></div>
-          <div><dt><kbd>Umschalt</kbd></dt><dd>Sturzflug</dd></div>
-          <div><dt><kbd>E</kbd></dt><dd>landen, absteigen</dd></div>
-          <div><dt>Maus ziehen</dt><dd>dem Zeiger folgen</dd></div>
-        </dl>
-        <dl>
-          <dt>Zu Fuss</dt>
-          <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>gehen</dd></div>
-          <div><dt><kbd>Umschalt</kbd></dt><dd>rennen</dd></div>
-          <div><dt><kbd>Leertaste</kbd></dt><dd>springen</dd></div>
-          <div><dt><kbd>C</kbd></dt><dd>schleichen</dd></div>
-          <div><dt><kbd>F</kbd></dt><dd>Kamera</dd></div>
-          <div><dt><kbd>E</kbd></dt><dd>Adler rufen, aufsteigen</dd></div>
-          <div><dt>Maus ziehen</dt><dd>umschauen</dd></div>
-        </dl>
-      </div>
-      <p class="more">Pfeiltasten gehen auch. Mausrad: Abstand der Kamera, <kbd>Esc</kbd> Pause, <kbd>R</kbd> zurück zum Start, <kbd>M</kbd> Ton aus und ein, <kbd>B</kbd> Tierbuch.</p>
       <div class="start">
         <button id="go" type="button" disabled>Uri wird geladen …</button>
-        <button id="animals" class="second" type="button">Tierbuch</button>
-        <button id="again" class="second" type="button" hidden>Kind im Urnersee nochmals retten</button>
+        <button id="again" class="second" type="button" hidden></button>
+        <p id="error" role="alert"></p>
       </div>
-      <p id="error" role="alert"></p>
     </main>
-
-    <dialog id="book">
-      <h2>Tierbuch</h2>
-      <div id="pages"></div>
-      <form method="dialog"><button>Schliessen</button></form>
-    </dialog>
 
     <dialog id="sources">
       <h2>Quellen</h2>

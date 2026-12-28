@@ -13,6 +13,7 @@ export const NAMES: Record<Kind, [string, string]> = {
   gaemse: ['Gämse', 'Gämsen'],
   murmeltier: ['Murmeltier', 'Murmeltiere'],
 };
+const TO: Record<Kind, string> = { steinbock: 'Steinböcken', gaemse: 'Gämsen', murmeltier: 'Murmeltieren' };
 
 interface Rule { count: number; size: number; low: number; high: number; flat: number; rock: number; ear: number }
 /** Anzahl Gruppen, Tiere je Gruppe, Höhenlage, Hangneigung, Fels in der Nähe, Hörweite im Verhältnis */
@@ -32,6 +33,8 @@ interface Herd {
   kind: Kind;
   at: THREE.Vector3;
   home: THREE.Vector3;
+  /** Landeplatz, von dem man hingehen kann */
+  spot: THREE.Vector3;
   beasts: Beast[];
   group: THREE.Group;
   /** 0 ruhig, 1 flüchtet */
@@ -91,19 +94,19 @@ export class Wildlife extends THREE.Group {
         if (this.herds.some((h) => Math.hypot(h.at.x - x, h.at.z - z) < (h.kind === kind ? 1500 : 650))) continue;
         const spot = this.journey.search(x, z, 150, 330, 0.55, (px, pz) => this.journey.walkable(px, pz, new THREE.Vector3(x, 0, z)));
         if (!spot) continue;
-        this.found(kind, x, z, rnd);
+        this.found(kind, x, z, rnd, spot);
         left--;
       }
     }
   }
 
-  private found(kind: Kind, x: number, z: number, rnd: () => number) {
+  private found(kind: Kind, x: number, z: number, rnd: () => number, spot: THREE.Vector3) {
     const rule = RULES[kind];
     const group = new THREE.Group();
     group.visible = false;
     this.add(group);
     const at = new THREE.Vector3(x, this.world.height(x, z), z);
-    const herd: Herd = { kind, at, home: at.clone(), beasts: [], group, alarm: 0, fleeing: 0, whistled: false };
+    const herd: Herd = { kind, at, home: at.clone(), spot, beasts: [], group, alarm: 0, fleeing: 0, whistled: false };
     const n = rule.size + Math.floor(rnd() * 3);
     for (let i = 0; i < n; i++) {
       const a = new Animal(kind, i % 2 === 0);
@@ -159,33 +162,90 @@ export class Wildlife extends THREE.Group {
     for (const b of h.beasts) [b.tx, b.tz] = this.around(h, 11);
   }
 
-  /** Bild vom Zustand der nächsten Gruppe für die Anzeige */
+  // ---------- Aufgabe «Tierbeobachtung»
+
+  /** Gesuchte Gruppe */
+  hunt: Herd | null = null;
+  /** Kamera vor dem Auge */
+  aiming = false;
+  private last: Herd | null = null;
+  private doneFor = 0;
+
+  /** Wählt eine Gruppe; ohne Tierart zuerst eine, die im Tierbuch fehlt. */
+  start(kind: Kind | null, missing: Kind[]) {
+    const fits = this.herds.filter((h) => h !== this.last && (kind ? h.kind === kind : !missing.length || missing.includes(h.kind)));
+    const h = fits[Math.floor(Math.random() * fits.length)] ?? this.herds[0];
+    h.at.copy(h.home);
+    h.alarm = h.fleeing = 0;
+    for (const b of h.beasts) { b.x = b.tx = b.hole.x; b.z = b.tz = b.hole.y; }
+    this.hunt = this.last = h;
+    this.doneFor = 0;
+    return h;
+  }
+  stop() {
+    this.hunt = null;
+    this.doneFor = 0;
+  }
+  /** Ein Tier ist fotografiert. Gibt zurück, ob es das gesuchte war. */
+  caught(kind: Kind) {
+    if (this.hunt?.kind !== kind) return false;
+    this.hunt = null;
+    this.doneFor = 30;
+    return true;
+  }
+  /** Name der nächsten bekannten Gegend */
+  area(h: Herd) {
+    const near = this.world.places.filter((p) => p.find && p.k !== 'see').map((p) => ({ p, d: Math.hypot(p.x - h.at.x, p.z - h.at.z) })).sort((a, b) => a.d - b.d)[0];
+    return `${near.p.n}, ${Math.round(h.at.y / 50) * 50} m ü. M.`;
+  }
+
+  private get far() {
+    return this.hunt ? this.hunt.at.distanceTo(this.journey.onFoot ? this.journey.feet : this.flight.pos) : Infinity;
+  }
+  get offer(): [string, string] {
+    return this.doneFor > 0 && !this.aiming ? ['H', 'Nächste Tiere suchen'] : ['', ''];
+  }
+  /** Nächster Schritt in einem Satz */
   get title() {
-    const h = this.near;
-    if (!h || !this.journey.onFoot || this.distance > 130) return '';
-    return h.fleeing > 0 ? `${NAMES[h.kind][1]}: weg` : NAMES[h.kind][1];
+    const h = this.hunt, d = this.far;
+    if (!h) return this.doneFor > 0 && this.aiming ? 'Geschafft! Leg mit F die Kamera weg' : '';
+    if (!this.journey.onFoot) return d > 1000 ? `Flieg zu den ${TO[h.kind]}` : 'Lande mit E bei der Marke';
+    if (h.fleeing > 0) return h.kind === 'murmeltier' ? 'Im Bau versteckt: geh weg und warte' : 'Geflüchtet: folge der Marke';
+    if (this.aiming) return d > 130 ? 'Noch zu weit weg' : 'Zoome mit dem Mausrad, Leertaste löst aus';
+    return d > 130 ? 'Geh zu Fuss zur Marke' : d > (h.kind === 'murmeltier' ? 32 : 55) ? 'Schleich mit C näher' : 'Drück F für die Kamera';
   }
   get mood(): number | null {
-    return this.title && this.near ? this.near.alarm : null;
+    return this.hunt && this.journey.onFoot && this.far < 130 ? this.hunt.alarm : null;
   }
   get note() {
     if (this.fled > 0) return this.fledWhy;
-    const h = this.near;
+    const h = this.hunt;
     if (!h) return '';
-    if (this.journey.onFoot) return this.distance < 130 && h.alarm > 0.45 && !h.fleeing ? 'Sie horchen auf. Bleib stehen oder schleiche.' : '';
-    if (this.journey.mode === 'ride' && this.distance < 330 && h.fleeing <= 0) return 'Lande mit Abstand, sonst flüchten die Tiere vor dem Adler.';
-    return '';
+    if (this.journey.onFoot) return this.far < 130 && h.alarm > 0.45 && h.fleeing <= 0 ? 'Sie horchen auf. Bleib stehen oder schleiche.' : '';
+    return this.journey.mode === 'ride' && this.far < 260 && h.fleeing <= 0 ? 'Nicht zu nah, sonst flüchten die Tiere vor dem Adler.' : '';
   }
   get target(): { at: THREE.Vector3; text: string } | null {
-    const h = this.near;
-    if (!h || (this.journey.onFoot && this.distance < 55)) return null;
-    return { at: this.pin.copy(h.at).setY(h.at.y + 3), text: this.distance < 700 ? NAMES[h.kind][1] : 'Tiere' };
+    const h = this.hunt;
+    if (!h) return null;
+    // im Anflug zeigt die Marke auf den Landeplatz, solange die Tiere dort leben
+    if (!this.journey.onFoot && this.far < 1000 && h.at.distanceTo(h.home) < 60) return { at: this.pin.copy(h.spot).setY(h.spot.y + 3), text: 'Hier landen' };
+    return { at: this.pin.copy(h.at).setY(h.at.y + 3), text: NAMES[h.kind][1] };
+  }
+  get names() {
+    return this.hunt ? NAMES[this.hunt.kind][1] : '';
+  }
+  /** Punkte über den Köpfen der gesuchten Tiere, sobald man zu Fuss in der Nähe ist */
+  get heads() {
+    const h = this.hunt;
+    if (!h || !this.journey.onFoot || this.aiming || this.far > 420) return [];
+    return h.beasts.filter((b) => b.a.visible).map((b) => b.a.position.clone().setY(b.a.position.y + b.a.tall));
   }
   private readonly pin = new THREE.Vector3();
 
   update(dt: number) {
     const { journey, flight, walker } = this;
     this.fled = Math.max(0, this.fled - dt);
+    this.doneFor = Math.max(0, this.doneFor - dt);
     const hero = journey.onFoot ? journey.feet : flight.pos;
     this.near = null;
     this.distance = Infinity;

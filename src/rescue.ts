@@ -10,10 +10,8 @@ import type { World } from './world';
 
 /** Zeit in Sekunden, grosszügig bemessen */
 const TIME = 180;
-/** So weit hört man den Hilferuf */
-const HEAR = 1500;
-/** Ohne Hilfe holt nach dieser Zeit die Seerettung das Kind */
-const PATIENCE = 80;
+/** So weit hört man die Rufe */
+const HEAR = 2000;
 /** Die erste Rettung wartet vor Flüelen, nicht weit vom Start */
 const FIRST = new THREE.Vector2(-1100, -2300);
 
@@ -55,11 +53,11 @@ function ring() {
 
 /**
  * Challenge «Kind im Urnersee».
- * wait: das Kind ist im See, noch nicht gehört oder angenommen; swim: Zeit läuft; carry: hängt am Adler;
+ * swim: das Kind ist im See, die Zeit läuft; carry: hängt am Adler;
  * ashore: läuft zur Familie; boat: Seerettung holt es; gone: gerade nichts zu tun.
  */
 export class Rescue extends THREE.Group {
-  state: 'wait' | 'swim' | 'carry' | 'ashore' | 'boat' | 'gone' = 'gone';
+  state: 'swim' | 'carry' | 'ashore' | 'boat' | 'gone' = 'gone';
   /** Wie oft das Kind schon gerettet wurde */
   saved = 0;
   onDone: (title: string, name: string, detail: string) => void = () => {};
@@ -77,13 +75,12 @@ export class Rescue extends THREE.Group {
   private readonly from = new THREE.Vector3();
   private readonly v = new THREE.Vector3();
   private readonly pin = new THREE.Vector3();
-  private heard = false;
+  private first = true;
   private clock = 0;
   private time = 0;
   private used = 0;
   private nextCry = 0;
   private retryFor = 0;
-  private rest = 0;
   private dropFor = 0;
   private boatDir = 0;
   private run = 0;
@@ -115,8 +112,7 @@ export class Rescue extends THREE.Group {
         for (let i = 0; i < 12 && ok; i++) ok = this.lake(x + Math.cos(i * 0.524) * 110, z + Math.sin(i * 0.524) * 110);
         if (ok) this.spots.push(new THREE.Vector2(x, z));
       }
-    this.place(FIRST);
-    this.rest = 15;
+    this.put('gone');
   }
 
   private lake(x: number, z: number) {
@@ -151,11 +147,9 @@ export class Rescue extends THREE.Group {
       if (!goal) continue;
       this.spot.set(p.x, this.world.height(p.x, p.y), p.y);
       this.setGoal(goal);
-      this.put('wait');
-      this.heard = false;
-      return;
+      return true;
     }
-    this.put('gone');
+    return false;
   }
 
   private put(state: Rescue['state']) {
@@ -163,7 +157,7 @@ export class Rescue extends THREE.Group {
     this.time = 0;
     this.journey.cargo = state === 'carry' ? this.goal : null;
     this.flight.prey = state === 'swim' ? this.spot : null;
-    const afloat = state === 'wait' || state === 'swim';
+    const afloat = state === 'swim';
     this.ring.visible = afloat || state === 'boat';
     this.boat.visible = state === 'boat';
     this.child.visible = state !== 'gone';
@@ -178,45 +172,50 @@ export class Rescue extends THREE.Group {
     this.retryFor = 0;
     this.used = 0;
     this.nextCry = 0;
+    this.won = false;
     this.put('swim');
   }
 
-  /** Taste H: helfen oder nochmals versuchen */
+  /** Setzt ein Kind in den See und startet die Zeit. Gibt seinen Ort zurück. */
+  start() {
+    this.active = true;
+    const found = this.place(this.first ? FIRST : undefined) || this.place();
+    this.first = false;
+    if (found) this.begin();
+    return this.spot;
+  }
+  stop() {
+    this.active = false;
+    this.retryFor = 0;
+    this.put('gone');
+  }
+  /** Läuft die Aufgabe «Rettung»? */
+  active = false;
+  /** Nach dem Ende an neuer Stelle beginnen */
+  onAgain = () => {};
+
+  /** Taste H */
   act() {
     if (!this.offer[1]) return;
-    if (this.state !== 'wait') this.put('wait');
-    this.begin();
-  }
-
-  /** Aus dem Menü nochmals starten, an einer neuen Stelle */
-  restart() {
-    this.place();
-    if (this.state === 'wait') this.begin();
-  }
-
-  /** Taste R: Rückkehr zum Start bricht eine laufende Rettung ab */
-  reset() {
-    if (this.state === 'swim' || this.state === 'carry') {
-      this.put('wait');
-      this.heard = false;
-      this.rest = 8;
-    }
+    if (this.retryFor > 0) this.begin();
+    else this.onAgain();
   }
 
   get offer(): [string, string] {
-    if (this.journey.mode !== 'ride') return ['', ''];
-    if (this.state === 'wait' && this.heard) return ['H', 'Dem Kind helfen'];
-    if (this.retryFor > 0) return ['H', 'Nochmals versuchen'];
-    return ['', ''];
+    if (!this.active) return ['', ''];
+    if (this.retryFor > 0) return this.journey.mode === 'ride' ? ['H', 'Nochmals versuchen'] : ['', ''];
+    if (this.state === 'ashore' && this.time > 3 && this.time < 30) return ['H', 'Nochmals retten'];
+    return this.state === 'gone' && !this.won ? ['H', 'Nochmals versuchen'] : ['', ''];
   }
+  private won = false;
   get title() {
-    return { wait: '', swim: 'Hol das Kind im Tiefflug aus dem See', carry: 'Bring das Kind zur Familie ans Ufer', ashore: '', boat: '', gone: '' }[this.state];
+    return { swim: 'Hol das Kind im Tiefflug aus dem See', carry: 'Bring das Kind zur Familie ans Ufer', ashore: '', boat: '', gone: '' }[this.state];
   }
   get left() {
     return this.state === 'swim' || this.state === 'carry' ? Math.max(0, TIME - this.used) : null;
   }
   get target(): { at: THREE.Vector3; text: string } | null {
-    if ((this.state === 'wait' && this.heard) || this.state === 'swim') return { at: this.pin.copy(this.spot).setY(this.spot.y + 2.5), text: this.state === 'wait' ? '«Hilfe!»' : 'Kind' };
+    if (this.state === 'swim') return { at: this.pin.copy(this.spot).setY(this.spot.y + 2.5), text: 'Kind' };
     return this.state === 'carry' ? { at: this.pin.copy(this.family).setY(this.family.y + 2.6), text: 'Familie' } : null;
   }
 
@@ -261,30 +260,16 @@ export class Rescue extends THREE.Group {
     this.viewer = cam;
     const { flight, journey, spot } = this;
     this.time += dt;
-    this.rest = Math.max(0, this.rest - dt);
     this.retryFor = Math.max(0, this.retryFor - dt);
     this.note = '';
     const hero = journey.onFoot ? journey.feet : flight.pos;
-    const d = hero.distanceTo(spot);
 
-    if (this.state === 'wait') {
-      if (this.rest) return;
-      if (!this.heard) {
-        if (d > HEAR) return;
-        this.heard = true;
-        this.time = this.nextCry = 0;
-      }
-      if (this.time < 6) this.note = 'Jemand ruft um Hilfe!';
-      if (this.time > PATIENCE) {
-        if (d < 2500) journey.say('Die Seerettung holt das Kind aus dem See.');
-        return this.callBoat();
-      }
-    }
-    if (this.state === 'wait' || this.state === 'swim') {
+    if (this.state === 'swim') {
+      if (this.used < 6) this.note = 'Ein Kind ruft um Hilfe! Flieg zur goldenen Marke.';
       this.nextCry -= dt;
       if (this.nextCry < 0) {
         this.nextCry = 4.5 + Math.random() * 2.5;
-        this.sound.cry(...this.ear(spot, HEAR * 1.3));
+        this.sound.cry(...this.ear(spot, HEAR));
       }
     }
     if (this.state === 'swim' || this.state === 'carry') {
@@ -323,6 +308,7 @@ export class Rescue extends THREE.Group {
         const seconds = Math.round(this.used);
         this.put('ashore');
         this.saved++;
+        this.won = true;
         this.sound.setDown();
         this.onDone('Gerettet', 'Kind im Urnersee', `Zeit ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`);
       }
@@ -330,10 +316,7 @@ export class Rescue extends THREE.Group {
     if (this.state === 'ashore' && this.time > 25 && hero.distanceTo(this.family) > 250) this.put('gone');
     if (this.state === 'boat' && this.time > 40) {
       this.put('gone');
-      this.rest = 90;
     }
-    // wer nicht geholfen oder es nicht geschafft hat, hört später an anderer Stelle wieder jemanden rufen
-    if (this.state === 'gone' && !this.saved && !this.rest && !this.retryFor) this.place();
   }
 
   /** Bewegt Kind, Familie und Boot; läuft auch in der Pause leise weiter. */
@@ -344,7 +327,7 @@ export class Rescue extends THREE.Group {
     const face = (f: THREE.Object3D, p: THREE.Vector3) => (f.rotation.y = -Math.atan2(p.x - f.position.x, -(p.z - f.position.z)));
     const sun = (p: THREE.Vector3) => this.world.near.sunlit(p.x, p.z);
 
-    if (this.state === 'wait' || this.state === 'swim') {
+    if (this.state === 'swim') {
       child.position.set(spot.x, spot.y - 0.64 + bob, spot.z);
       face(child, this.flight.pos);
       child.setLight(sun(spot));

@@ -78,9 +78,9 @@ export class Journey {
     return d < REACH && this.bird === 'rest' ? ['E', 'Aufsteigen'] : ['E', 'Adler rufen'];
   }
 
-  say(text: string) {
+  say(text: string, seconds = 2.6) {
     this.message = text;
-    this.messageFor = 2.6;
+    this.messageFor = seconds;
   }
 
   reset() {
@@ -91,6 +91,28 @@ export class Journey {
     this.landing = this.cargo = null;
     this.walker.speed = 0;
     this.feet.copy(this.flight.pos);
+  }
+
+  /** Setzt den Adler mit freier Sicht `far` Meter vor ein Ziel, `up` Meter höher, Blick zum Ziel. `side`: möglichst von dieser Seite her. */
+  approach(to: THREE.Vector3, far: number, up: number, side?: THREE.Vector3) {
+    this.reset();
+    const { world, flight } = this;
+    let best = -Infinity;
+    const turn = Math.random() * 6.28, from = side ? Math.atan2(to.x - side.x, -(to.z - side.z)) : 0;
+    for (let i = 0; i < 24; i++) {
+      const a = turn + (i / 24) * Math.PI * 2, x = to.x - Math.sin(a) * far, z = to.z + Math.cos(a) * far;
+      if (!world.near.contains(x, z, EDGE + 150)) continue;
+      const y = Math.min(3900, Math.max(to.y + up, world.height(x, z) + 160));
+      let free = 160;
+      for (let k = 0; k < 24; k++) {
+        const f = k / 26;
+        free = Math.min(free, y + (to.y + 30 - y) * f - world.height(x + (to.x - x) * f, z + (to.z - z) * f));
+      }
+      // lieber nicht viel zu hoch beginnen
+      const score = free - Math.max(0, y - to.y - up) * 0.3 + (side ? Math.cos(a - from) * 90 : 0);
+      if (score > best) { best = score; flight.pos.set(x, y, z); flight.yaw = a; }
+    }
+    this.feet.copy(flight.pos);
   }
 
   jump() {

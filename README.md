@@ -13,9 +13,19 @@ npm install
 npm run fliegen
 ```
 
-## Ina oder Julian
+## Menü
 
-Im Menü wählst du, wer auf dem Adler reitet. Beide können dasselbe. Mit `Esc` kommst du jederzeit zurück ins Menü und kannst wechseln. Der Browser merkt sich die Wahl.
+Beim Start und jederzeit mit `Esc` öffnet sich das Menü:
+
+- **Aufgaben:** «Frei erkunden», «Rettung im Urnersee» oder «Tierbeobachtung». Jede Aufgabe beginnt gleich in der Nähe des Ziels.
+- **Figur:** Ina oder Julian. Beide können dasselbe.
+- **Wetter:** Wetter und Tageszeit fest wählen oder von selbst wechseln lassen.
+- **Karte** (`K`): das Gebiet von oben, mit deinem Standort, den entdeckten Orten und dem Ziel der Aufgabe.
+- **Tierbuch** (`B`): deine Bilder der Tiere.
+- **Tasten:** die Tastaturbelegung.
+- **Einstellungen:** Lautstärke, Grafikstufe und Beschriftung.
+
+Der Browser merkt sich Figur, Wetter und Einstellungen.
 
 ## Steuerung
 
@@ -28,18 +38,19 @@ Im Menü wählst du, wer auf dem Adler reitet. Beide können dasselbe. Mit `Esc`
 | `E` | landen und absteigen | Adler rufen, aufsteigen |
 | linke Maustaste halten | der Adler folgt dem Mauszeiger | umschauen |
 | Mausrad | Abstand der Kamera | Abstand der Kamera |
-| `Esc` | Pause | Pause |
-| `R` | zurück zum Start | zurück zum Start |
+| `Esc` | Menü | Menü |
+| `K` | Karte | Karte |
+| `R` | Aufgabe neu starten | Aufgabe neu starten |
 
 Gelandet wird überall, wo es flach genug ist: nicht an steilen Hängen, im Wasser, im dichten Wald oder auf Dächern. Beim Wandern kreist der Adler am Himmel und landet auf den Pfiff beim nächsten flachen Platz.
 
-## Challenges
+## Aufgaben
 
-**Kind im Urnersee:** Irgendwo auf dem See ruft ein Kind um Hilfe. Mit `H` nimmst du an. Flieg tief über das Wasser, der Adler greift das Kind, und setze es mit `E` bei der Familie am Ufer ab. Reicht die Zeit nicht, übernimmt die Seerettung. Nach der Rettung kannst du die Challenge in der Pause erneut starten.
+**Frei erkunden:** Fliegen und wandern ohne Auftrag. Die Tiere leben trotzdem in den Bergen.
 
-## Tiere beobachten
+**Rettung im Urnersee:** Ein Kind treibt im See. Flieg tief über das Wasser, der Adler greift das Kind, und setze es mit `E` bei der Familie am Ufer ab. Reicht die Zeit nicht, übernimmt die Seerettung. Mit `H` geht es nochmals los.
 
-Steinböcke und Gämsen leben oben an den Felsen, Murmeltiere auf den Alpwiesen. Sobald eine Gruppe in der Nähe ist, zeigt eine Marke zu ihr. Lande mit Abstand, schleiche mit `C` und fotografiere mit `F` und der Leertaste. Rennen, zu nahes Herangehen und ein tief fliegender Adler verscheuchen die Tiere. Deine Bilder liegen im Tierbuch (`B`) und bleiben im Browser auf deinem Computer gespeichert, die letzten vier je Tierart.
+**Tierbeobachtung:** Wähle Steinböcke, Gämsen, Murmeltiere oder «Egal welche». Ein goldenes Licht steht über den Tieren, eine Marke zeigt Richtung und Entfernung und im Anflug einen Landeplatz. Am oberen Rand steht immer der nächste Schritt. In der Nähe schweben kleine Rauten über den Tieren. Schleiche mit `C` und fotografiere mit `F` und der Leertaste. Rennen, zu nahes Herangehen und ein tief fliegender Adler verscheuchen die Tiere. Die letzten vier Bilder je Tierart bleiben im Browser auf deinem Computer gespeichert.
 
 ## Wetter und Tageszeit
 
@@ -47,7 +58,7 @@ Sonne, Regen, Gewitter, Talnebel, Schnee in der Höhe und Föhn lösen sich lang
 
 ## Schwächere Computer
 
-Die App passt die Auflösung laufend an die Rechenleistung an. Genügt das nicht, schaltet sie nach einigen Sekunden auf eine sparsame Stufe: einfacheres Gras, weniger ferne Bäume und einfachere Spiegelungen im See. Neu laden setzt sie zurück.
+Die App passt die Auflösung laufend an die Rechenleistung an. Genügt das nicht, schaltet sie nach einigen Sekunden auf eine sparsame Stufe: einfacheres Gras, weniger ferne Bäume und einfachere Spiegelungen im See. Neu laden setzt sie zurück. In den Einstellungen kannst du «Schön» oder «Sparsam» fest wählen.
 
 ## Töne
 

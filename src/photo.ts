@@ -33,6 +33,8 @@ export class Photo {
   readonly book: Book = { steinbock: [], gaemse: [], murmeltier: [] };
   onShot: (title: string, name: string, detail: string) => void = () => {};
   say: (text: string) => void = () => {};
+  /** Meldet jedes gelungene Bild; true, wenn genau dieses Tier gesucht war */
+  onCatch: (kind: Kind) => boolean = () => false;
   private pending = false;
   private wait = 0;
   private readonly v = new THREE.Vector3();
@@ -51,6 +53,11 @@ export class Photo {
 
   get species() {
     return Object.values(this.book).filter((s) => s.length).length;
+  }
+
+  /** Tierarten, die noch fehlen */
+  get missing() {
+    return (Object.keys(this.book) as Kind[]).filter((k) => !this.book[k].length);
   }
 
   toggle(on = !this.on) {
@@ -98,7 +105,8 @@ export class Photo {
     } catch {
       kept = false;
     }
-    if (first) this.onShot('Fotografiert', NAMES[kind][0], this.species === 3 ? 'Dein Tierbuch ist vollständig' : `${this.species} von 3 im Tierbuch`);
+    const wanted = this.onCatch(kind);
+    if (first || wanted) this.onShot('Fotografiert', NAMES[kind][0], !first ? 'Neues Bild im Tierbuch' : this.species === 3 ? 'Dein Tierbuch ist vollständig' : `${this.species} von 3 im Tierbuch`);
     else this.say(kept ? `${NAMES[kind][0]}: neues Bild im Tierbuch.` : 'Neues Bild im Tierbuch, es bleibt aber nur bis zum Neuladen.');
   }
 
