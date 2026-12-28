@@ -3,7 +3,7 @@ import { BARN, BAY, BAY_ROUND, FARM, HALL, HomeDetails, TOWN } from './homes';
 import { isLandmark } from './landmarks';
 import { TriangleSoup, instanced, random, unit, type V3 } from './mesh';
 import { common, shared } from './shaders';
-import type { World } from './world';
+import { SQUARE, type World } from './world';
 
 const CHUNK = 1280;
 const REACH = 11000;
@@ -185,7 +185,11 @@ void main() {
         put(big ? 1 : 0, [x, base, z, a, w, h + cellar, d, cellar, ...tile, sun, kind, seed]);
         if (!church) this.details.register({ x, z, ground, a, w, d, wall: 0.72 * (h + cellar) - cellar, eave: 0.68 * (h + cellar) - cellar, roof: 1.25 * (h + cellar) - cellar, kind, seed, tile, sun });
       }
-      block(x, z, a, w, d, base + (h + cellar) * (big ? 0.87 : 1.25));
+      if (Math.hypot(x - SQUARE.x, z - SQUARE.z) < 1) {
+        // Granitsockel des Türmli und Postament mit den Figuren
+        block(x, z, a, 8.06, 8.06, ground + 32);
+        block(x - Math.sin(a) * 5.4, z - Math.cos(a) * 5.4, a, 3.65, 2.8, ground + 7.4);
+      } else block(x, z, a, w, d, base + (h + cellar) * (big ? 0.87 : 1.25));
       if (church && w0 > 18 && !isLandmark(x, z)) {
         const tx = x + Math.cos(a) * w * 0.5, tz = z - Math.sin(a) * w * 0.5;
         put(2, [tx, base, tz, a, 8, 44 + cellar, 8, cellar, 1, 1, 1, sun, TOWN, seed]);

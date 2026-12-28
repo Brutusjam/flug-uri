@@ -53,6 +53,7 @@ Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `h
 
 - `npm run dev` startet die Entwicklungsversion, `npm run build` prüft die Typen und baut nach `dist`.
 - `npm run data` erzeugt `public/data` neu aus den swisstopo-Daten und lädt dafür beim ersten Mal rund 500 MB. Das Gebiet steht oben in `scripts/build-data.mjs`.
+- `scripts/build-tell.mjs` wandelt Beats 3D-Modell des Telldenkmals in `public/data/tell.bin` um.
 
 | Datei | Aufgabe |
 | --- | --- |

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { figureMaterial } from './figure';
 import { random, type V3 } from './mesh';
-import { Sculpt, gauss, mixTo, smooth, type P3 } from './sculpt';
-import type { World } from './world';
+import { Sculpt, mixTo, smooth, type P3 } from './sculpt';
+import { SQUARE, type World } from './world';
 
 /** Baukasten für Gemäuer: Quader und gemusterte Flächen */
 export class Mason extends Sculpt {
@@ -33,125 +33,23 @@ export class Mason extends Sculpt {
 
 const shade = (c: V3, k: number): V3 => [c[0] * k, c[1] * k, c[2] * k];
 
-/** Türmli und Telldenkmal in Altdorf. Vorderseite nach -z, Ursprung in der Turmmitte am Boden. */
-function tell() {
-  const s = new Mason(), rnd = random(41);
-  const STONE: V3 = [0.72, 0.69, 0.62], ROUGH: V3 = [0.66, 0.58, 0.45], CREAM: V3 = [0.93, 0.83, 0.58], TRIM: V3 = [0.6, 0.28, 0.22], ROOF: V3 = [0.31, 0.32, 0.36];
-  const ring = (h: number, y0: number, y1: number, nx: number, ny: number, tint: (side: number, i: number, j: number, u: number, v: number) => V3 | null, h1 = h) => {
-    for (let k = 0; k < 4; k++) {
-      const c = Math.round(Math.cos((k * Math.PI) / 2)), z = Math.round(Math.sin((k * Math.PI) / 2));
-      const p = (x: number, y: number, r: number): P3 => [x * c * r - -z * r, y, -r * c + x * z * r]; // Seite 0 zeigt nach -z
-      s.tiles(p(1, y0, h), p(-1, y0, h), p(-1, y1, h1), p(1, y1, h1), nx, ny, (i, j, u, v) => tint(k, i, j, u, v), true);
-    }
-  };
-  ring(3.35, -3, 3, 7, 9, () => shade(STONE, 0.86 + rnd() * 0.2));
-  ring(3.4, 2.85, 3.1, 1, 1, () => shade(STONE, 1.12));
-  s.box([0, 3.05, 0], [6.8, 0.12, 6.8], shade(STONE, 1.1));
-  // Schaft: hinten und seitlich Bruchstein, vorne bemalte Quader mit Landschaftsbild
-  const QUAD: V3[] = [[0.76, 0.36, 0.26], [0.86, 0.68, 0.36], [0.62, 0.62, 0.5], [0.82, 0.52, 0.32]];
-  ring(3, 3.1, 13.2, 10, 18, (k, i, j) => {
-    if (k) return mixTo(shade(ROUGH, 0.78 + rnd() * 0.36), [0.45, 0.43, 0.4], rnd() * 0.35);
-    return shade(QUAD[(i * 5 + j * 3 + (rnd() * 2 | 0)) % 4], 0.92 + rnd() * 0.14);
-  });
-  // Bild: Tal mit Bergen im Rundbogen
-  const pic = (u: number, v: number): P3 => {
-    const x = (u * 2 - 1) * 2, top = 10.2 + Math.sqrt(Math.max(0, 4 - x * x)) * 1;
-    return [x, 4.2 + (top - 4.2) * v, -3.05];
-  };
-  s.face(pic, () => [0, 8, 0], 60, 70, (u, v) => {
-    const y = 4.2 + (pic(u, v)[1] - 4.2);
-    const ridge = 9.4 + 0.8 * Math.sin(u * 7 + 1) + 0.45 * Math.sin(u * 17), hill = 7.8 + 0.5 * Math.sin(u * 5 + 3), wood = 6.4 + 0.25 * Math.sin(u * 11);
-    if (y > ridge) return mixTo([0.86, 0.86, 0.76], [0.6, 0.74, 0.8], smooth(y, 9.5, 12));
-    if (y > hill) return y > ridge - 0.7 ? [0.9, 0.9, 0.87] : [0.55, 0.6, 0.64];
-    if (y > wood) return [0.62, 0.66, 0.4];
-    return Math.sin(u * 40) * 0.2 + 5.6 > y ? [0.72, 0.62, 0.42] : [0.36, 0.46, 0.3];
-  });
-  for (let i = 0; i <= 24; i++) {
-    const a = (i / 24) * Math.PI;
-    s.box([Math.cos(a) * 2.12, 10.2 + Math.sin(a) * 2.12, -3.08], [0.3, 0.24, 0.14], shade(STONE, 1.08), [0, 0, a]);
-  }
-  for (const k of [1, -1]) s.box([2.12 * k, 7.2, -3.08], [0.24, 6.1, 0.14], shade(STONE, 1.08));
-  // seitliche Spitzbogenfenster
-  for (const k of [1, -1]) for (const y of [6.2, 10.4]) {
-    s.box([3.02 * k, y, 0], [0.12, 1.5, 0.95], shade(STONE, 1.1));
-    s.box([3.06 * k, y, 0.2], [0.12, 1.2, 0.3], [0.15, 0.16, 0.2]);
-    s.box([3.06 * k, y, -0.2], [0.12, 1.2, 0.3], [0.15, 0.16, 0.2]);
-  }
-  // Zwei Aufsätze mit Gesimsen und Fenstern
-  const storey = (y: number, r: number, h: number) => {
-    s.box([0, y, 0], [r * 2 + 0.7, 0.28, r * 2 + 0.7], shade(CREAM, 0.95));
-    s.box([0, y + 0.2, 0], [r * 2 + 0.4, 0.2, r * 2 + 0.4], TRIM);
-    s.box([0, y + 0.3 + h / 2, 0], [r * 2, h, r * 2], CREAM);
-    for (let k = 0; k < 4; k++) {
-      const c = Math.cos((k * Math.PI) / 2), z = Math.sin((k * Math.PI) / 2), turn: P3 = [0, (-k * Math.PI) / 2, 0];
-      const put = (x: number, yy: number, out: number, size: P3, col: V3) => s.box([-z * (r + out) + c * x, yy, -c * (r + out) - z * x], size, col, turn);
-      for (const e of [1, -1]) for (let q = 0; q < 5; q++) put(e * (r - 0.2), y + 0.5 + q * ((h - 0.4) / 4), 0.02, [q % 2 ? 0.55 : 0.4, (h - 0.4) / 4.6, 0.08], shade(TRIM, 1.25));
-      put(0, y + 0.3 + h * 0.52, 0.03, [1.7, h * 0.62, 0.1], shade(STONE, 1.15));
-      for (const e of [-0.42, 0.42]) { put(e, y + 0.3 + h * 0.52, 0.07, [0.66, h * 0.5, 0.1], [0.2, 0.26, 0.33]); put(e, y + 0.3 + h * 0.52, 0.1, [0.05, h * 0.5, 0.1], [0.94, 0.92, 0.84]); }
-      put(0, y + 0.3 + h * 0.16, 0.12, [1.9, 0.12, 0.22], shade(STONE, 1.1));
-    }
-  };
-  storey(13.2, 3, 3);
-  storey(16.5, 2.55, 2.7);
-  s.box([0, 19.55, 0], [6, 0.3, 6], shade(CREAM, 0.95));
-  // Haube, Laterne, Spitze
-  const dome = (y: number): number => (y < 1.4 ? 3.2 - 1.5 * Math.sin((y / 1.4) * 1.3) : 1.72 - (y - 1.4) * 0.42);
-  s.face((u, v) => { const a = u * Math.PI * 2 + Math.PI / 8, y = v * 2.9, k = 1 / Math.max(Math.abs(Math.cos(((a + Math.PI / 8) % (Math.PI / 4)) - Math.PI / 8)), 0.9); return [Math.sin(a) * dome(y) * k, 19.7 + y, Math.cos(a) * dome(y) * k]; }, (_, v) => [0, 19 + v * 2.9, 0], 32, 12, (u) => shade(ROOF, 0.92 + 0.2 * (Math.floor(u * 32) % 2)));
-  for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; s.box([Math.sin(a) * 0.85, 23.3, Math.cos(a) * 0.85], [0.18, 1.5, 0.18], CREAM, [0, a, 0]); }
-  s.loft([[22.55, 1.05, 1.05], [22.7, 1.05, 1.05]], shade(CREAM, 0.9), 16);
-  s.loft([[24, 1.25, 1.25], [24.4, 0.85, 0.85], [24.9, 0.6, 0.6], [25.6, 0.22, 0.22], [27.6, 0.04, 0.04]], ROOF, 16);
-  s.pebble([0, 27.7, 0], [0.2, 0.2, 0.2], [0.95, 0.76, 0.3], 1, 12);
-  s.box([0.25, 28.3, 0], [0.7, 0.3, 0.04], [0.95, 0.76, 0.3]).box([0, 28.2, 0], [0.05, 1, 0.05], ROOF);
+const NEAR = 110;
 
-  // Sockel in Stufen
-  const G: V3 = [0.66, 0.6, 0.55], Z = -5.1;
-  for (const [w, d, y0, y1] of [[5.6, 4.2, -2, 0.5], [4.4, 3.5, 0.5, 1.1], [3.1, 2.9, 1.1, 2.4], [2.7, 2.6, 2.4, 3.7]]) s.box([0, (y0 + y1) / 2, Z], [w, y1 - y0, d], shade(G, 0.92 + rnd() * 0.14));
-  s.box([0, 2.45, Z], [3.4, 0.18, 3.1], shade(G, 1.1)).box([0, 3.78, Z], [3, 0.18, 2.8], shade(G, 1.1));
-  s.box([0, 3.05, Z - 1.32], [1.9, 0.5, 0.03], [0.8, 0.66, 0.32]);
-  s.box([0, 3.05, Z - 1.335], [1.75, 0.38, 0.03], shade(G, 0.85));
-  for (let i = 0; i < 11; i++) if (i !== 7) s.box([-0.72 + i * 0.144, 3.05, Z - 1.355], [0.085, 0.2, 0.02], [0.92, 0.75, 0.35]);
-
-  const from = s.size;
-  // Tell mit geschulterter Armbrust, den Arm um seinen Sohn
-  const B: V3 = [0.27, 0.32, 0.28], BL: V3 = [0.36, 0.42, 0.36], BD: V3 = [0.17, 0.2, 0.18];
-  const Y = 3.86;
-  s.pebble([0, Y + 0.02, Z], [1.35, 0.26, 1.15], BD, 0.7, 20);
-  s.pebble([-0.55, Y + 0.18, Z - 0.35], [0.5, 0.22, 0.5], BD, 0.75, 14);
-  /** Figur aus Bronze: Füsse bei p, Grösse h */
-  const man = (p: P3, h: number, step: number, boy: boolean) => {
-    const at = (x: number, y: number, z: number): P3 => [p[0] + x * h, p[1] + y * h, p[2] + z * h];
-    for (const k of [1, -1]) {
-      const f = k === 1 ? -step : step * 0.6;
-      s.strand([at(0.055 * k, 0.5, 0), at(0.07 * k, 0.28, f * 0.55 - 0.02), at(0.075 * k, 0.05, f)], (t) => (0.052 - 0.022 * t + 0.008 * gauss(t - 0.68, 0.14)) * h, (t) => (0.056 - 0.024 * t + 0.01 * gauss(t - 0.68, 0.14)) * h, B, null, 16, 12);
-      s.pebble(at(0.078 * k, 0.022, f - 0.035), [0.032 * h, 0.024 * h, 0.075 * h], BD, 0.9, 12);
-    }
-    const lo = (a: number[][], c: V3, bump = 0) => s.loft(a.map(([y, x, z]) => [p[1] + y * h, x * h, z * h, p[0], p[2]]), c, 26, (q, v) => bump * Math.sin(q * 9) * (1 - v));
-    lo([[0.36, 0.135, 0.115], [0.44, 0.12, 0.1], [0.53, 0.1, 0.078]], BL, 0.07);
-    lo([[0.52, 0.102, 0.08], [0.535, 0.106, 0.084], [0.555, 0.106, 0.084], [0.57, 0.1, 0.078]], BD);
-    lo([[0.555, 0.1, 0.078], [0.65, 0.115, 0.082], [0.74, 0.13, 0.08], [0.8, 0.1, 0.066], [0.84, 0.04, 0.042]], B, 0.03);
-    lo([[0.76, 0.15, 0.092], [0.8, 0.115, 0.08], [0.845, 0.052, 0.055], [0.86, 0.045, 0.048]], BL, 0.05); // Gugel
-    s.pebble(at(0, 0.915, -0.012), [0.045 * h, 0.06 * h, 0.053 * h], B, 1, 18);
-    s.pebble(at(0, 0.94, 0.012), [0.052 * h, 0.053 * h, 0.055 * h], BD, 1, 16);
-    s.pebble(at(0, 0.91, -0.066), [0.008 * h, 0.013 * h, 0.012 * h], BL, 1, 8);
-    for (const k of [1, -1]) s.pebble(at(0.018 * k, 0.922, -0.061), [0.009 * h, 0.005 * h, 0.004 * h], BD, 1, 8);
-    if (!boy) s.pebble(at(0, 0.872, -0.046), [0.034 * h, 0.036 * h, 0.024 * h], BD, 1, 12);
-    return at;
-  };
-  const limb = (pts: P3[], r: number) => s.strand(pts, (t) => r * (1 - 0.35 * t), (t) => r * (1 - 0.35 * t), B, null, 14, 10);
-  const T = man([-0.25, Y + 0.24, Z], 3.35, 0.15, false), S = man([0.72, Y + 0.24, Z - 0.05], 2.1, 0.11, true);
-  // rechte Hand hält die Armbrust auf der Schulter (vom Betrachter aus links)
-  limb([T(0.13, 0.78, 0), T(0.2, 0.68, -0.01), T(0.215, 0.6, -0.05)].map(([x, y, z]) => [-0.5 - x, y, z] as P3), 0.13);
-  limb([T(0.21, 0.6, -0.05), T(0.2, 0.68, -0.11), T(0.17, 0.78, -0.13)].map(([x, y, z]) => [-0.5 - x, y, z] as P3), 0.1);
-  s.strand([T(-0.13, 0.76, -0.19), T(-0.155, 0.85, 0.02), T(-0.18, 0.93, 0.2)], () => 0.05, () => 0.075, BD, null, 10, 8);
-  s.strand([T(-0.36, 0.92, 0.2), T(-0.27, 0.975, 0.22), T(-0.18, 0.95, 0.2), T(-0.1, 0.92, 0.22), T(-0.01, 0.845, 0.2)], (t) => 0.055 * (1 - Math.abs(2 * t - 1) * 0.6), () => 0.045, BL, null, 18, 8);
-  // linker Arm um die Schulter des Knaben
-  limb([T(0.12, 0.77, 0), T(0.2, 0.68, 0.03), T(0.27, 0.56, 0.03)], 0.13);
-  limb([T(0.27, 0.56, 0.03), T(0.31, 0.52, -0.02), T(0.35, 0.5, -0.06)], 0.09);
-  // Der Knabe schaut zum Vater auf und fasst nach ihm
-  limb([S(-0.12, 0.76, 0), S(-0.2, 0.7, -0.05), S(-0.25, 0.74, -0.08)], 0.085);
-  limb([S(0.12, 0.76, 0), S(0.17, 0.64, 0), S(0.14, 0.53, -0.05)], 0.085);
-  s.mirror(from);
-  return s.geometry();
+/** Türmli mit Telldenkmal in Altdorf, nach dem Modell von Beat. Vorderseite nach -z, Ursprung in der Turmmitte auf dem Pflaster.
+ *  Die Datei enthält das Netz fein für nahe und einfach für ferne Blicke. */
+function tell(data: ArrayBuffer, mat: THREE.Material) {
+  const [np, ni, fp, fi] = new Uint32Array(data, 0, 4), lod = new THREE.LOD();
+  let at = 16;
+  for (const [points, corners, from] of [[np, ni, 0], [fp, fi, NEAR]]) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(new Int16Array(data, at, points * 4), (v) => v / 1000), 4));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(data, at + points * 8, points * 4), 4, true));
+    g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(data, at + points * 12, points * 4), 4, true));
+    g.setIndex(new THREE.BufferAttribute(new Uint32Array(data, at + points * 16, corners), 1));
+    at += points * 16 + corners * 4;
+    lod.addLevel(new THREE.Mesh(g, mat), from);
+  }
+  return lod;
 }
 
 /** Tellskapelle: Walmdach mit Dachreiter, zwei offene Bögen zum See (nach -z). */
@@ -247,8 +145,8 @@ function chapel() {
   return s.geometry();
 }
 
-const SITES = [
-  { x: 1872.87, z: 2001.66, clear: 14, build: tell },
+const SITES: { x: number; z: number; clear: number; build?: () => THREE.BufferGeometry }[] = [
+  { x: SQUARE.x, z: SQUARE.z, clear: 14 },
   { x: -660.39, z: -3616.42, clear: 21, build: chapel },
 ];
 /** Ersetzt ein nachgebautes Gebäude das Haus an dieser Stelle? */
@@ -262,13 +160,18 @@ export class Landmarks extends THREE.Group {
     super();
     const H = world.houses, mat = figureMaterial();
     mat.side = THREE.DoubleSide;
+    // Schatten der Figur auf dem Pflaster
+    mat.fragmentShader = mat.fragmentShader
+      .replace('void main() {', 'uniform vec4 uBlob[2];\nvoid main() {')
+      .replace('  gl_FragColor', `  if (N.y > .9 && vP.y < ${(SQUARE.level + 0.6).toFixed(2)}) for (int i = 0; i < 2; i++) c *= 1. - .45 * uBlob[i].w * smoothstep(1., .15, length(vP.xz - uBlob[i].xy) / max(uBlob[i].z, .01));
+  gl_FragColor`);
     for (let i = 0; i < H.length; i += 7) {
       const site = SITES.find((s) => Math.hypot(s.x - H[i], s.z - H[i + 1]) < 1);
       if (!site) continue;
-      const m = new THREE.Mesh(site.build(), mat);
+      const m = site.build ? new THREE.Mesh(site.build(), mat) : tell(world.monument, mat);
       let turn = H[i + 5];
-      const y = world.near.height(site.x, site.z);
-      if (site.build === chapel) {
+      const y = world.near.height(site.x, site.z) + (site.build ? 0 : 0.06);
+      if (site.build) {
         // die Bögen zeigen zum See
         const low = (a: number) => world.near.height(site.x - Math.sin(a) * 16, site.z - Math.cos(a) * 16);
         turn = [0, 1, 2, 3].map((k) => H[i + 5] + (k * Math.PI) / 2).filter((_, k) => k % 2 === 0).sort((a, b) => low(a) - low(b))[0];
