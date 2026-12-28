@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BARN, FARM, HALL, HomeDetails, TOWN } from './homes';
+import { BARN, BAY, BAY_ROUND, FARM, HALL, HomeDetails, TOWN } from './homes';
 import { isLandmark } from './landmarks';
 import { TriangleSoup, instanced, random, unit, type V3 } from './mesh';
 import { common, shared } from './shaders';
@@ -105,7 +105,7 @@ void main() {
         d = timber * (.80 + .22 * smoothstep(.04, .2, beam) * smoothstep(1., .8, beam)) * (.86 + .28 * grain);
       }
       if (high < (barn || farm ? .7 : .5)) d = vec3(.62, .60, .56) * (.85 + .3 * ns(vF.xy * vec2(2., 3.)));
-      float count = max(1., floor((wide - 1.) / 2.7));
+      float count = max(1., floor((wide - 1.) / ${BAY.toFixed(2)} + ${BAY_ROUND.toFixed(2)}));
       float cell = (wide - 1.) / count;
       float t = (vF.x / (wide - 1.) + .5) * count;
       float along = (fract(t) - .5) * cell;

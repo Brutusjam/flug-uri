@@ -7,6 +7,8 @@ import { common, shared } from './shaders';
 export const TOWN = 0, FARM = 1, BARN = 2, HALL = 3;
 export interface Home { x: number; z: number; ground: number; a: number; w: number; d: number; wall: number; eave: number; roof: number; kind: number; seed: number; tile: V3; sun: number }
 
+/** Fenster je Reihe: eines auf rund fünf Meter Wand, mindestens eines. Rundung und Abstand gelten auch im Hausshader. */
+export const BAY = 4.9, BAY_ROUND = 0.23;
 const BIN = 100, REACH = 85, KEEP = 48, MAX = 26;
 const fract = (v: number) => v - Math.floor(v);
 const tone = (c: V3, k: number): V3 => [c[0] * k, c[1] * k, c[2] * k];
@@ -27,7 +29,7 @@ function build(o: Home) {
   };
   const doorSide = o.kind === FARM ? 2 : 0;
   sides.forEach(([, , wide], side) => {
-    const count = Math.max(1, Math.floor((wide - 1) / 2.7)), cell = (wide - 1) / count;
+    const count = Math.max(1, Math.floor((wide - 1) / BAY + BAY_ROUND)), cell = (wide - 1) / count;
     if (o.kind !== BARN)
       for (let f = 0; f * 2.8 + 2.6 < o.wall; f++)
         for (let i = 0; i < count; i++) {
@@ -144,7 +146,7 @@ function build(o: Home) {
       s.box([x, y + 2.28, z], [1.1, 0.12, 1.1], o.tile);
     }
     if (o.kind === TOWN && o.w > 13) {
-      const n = Math.floor(o.w / 6);
+      const n = Math.max(1, Math.round(o.w / 11));
       for (const k of [1, -1]) for (let i = 0; i < n; i++) {
         const x = ((i + 0.5) / n - 0.5) * o.w * 0.86, z = k * run * 0.66, y = eave + (top - eave) * 0.34;
         s.box([x, y + 0.62, z - k * 0.8], [1.5, 1.5, 2], [0.9, 0.86, 0.76]).box([x, y + 0.72, z + k * 0.2], [1, 1, 0.08], TRIM).box([x, y + 0.72, z + k * 0.24], [0.8, 0.82, 0.06], [0.3, 0.42, 0.48]);
