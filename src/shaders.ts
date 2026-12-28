@@ -56,6 +56,8 @@ export const shared = {
   uCloudB: { value: new THREE.Vector3() },
   /** Dunst, Dichte und Obergrenze des Talnebels, Wolkendecke */
   uAir: { value: new THREE.Vector4(1, 0, 790, 0) },
+  /** Wie weich die Oberseite des Nebels ausläuft, in Metern */
+  uSoft: { value: 26 },
   /** Sterne, sichtbare Sonnenscheibe, Regenbogen, Föhn */
   uSkyFx: { value: new THREE.Vector4(0, 1, 0, 0) },
   /** Schneegrenze, Nässe, Wind, Licht in den Fenstern */
@@ -77,7 +79,7 @@ export const common = /* glsl */ `
 uniform vec3 uSun, uCam, uKey, uAmb, uSkyLow, uSkyMid, uSkyTop, uSkySun, uHazeHi, uHazeLo, uHazeSun, uCloudA, uCloudB;
 uniform vec4 uAir, uSkyFx, uGround;
 uniform vec2 uSunAt;
-uniform float uT;
+uniform float uT, uSoft;
 uniform sampler2D uNoise;
 float fbm(vec2 p) { return texture2D(uNoise, p / 16.).r; }
 float fbmB(vec2 p) { return texture2D(uNoise, p / 16.).b; }
@@ -92,7 +94,7 @@ vec3 skyColor(vec3 d) {
 // 1 = in der Sonne, 0 = im Schatten der Berge; h ist die Höhe des Horizonts im Westen und Osten
 float sunlight(vec2 h) { return clamp((uSunAt.x - mix(h.x, h.y, uSunAt.y) * 1.5707963 + .013) / .04, 0., 1.); }
 // Talnebel: Schicht mit weicher Obergrenze, entlang des Blicks aufsummiert
-float layer(float y) { float k = (y - uAir.z) / 26.; return k > 12. ? 0. : k < -12. ? k * 26. : -26. * log(1. + exp(-k)); }
+float layer(float y) { float k = (y - uAir.z) / uSoft; return k > 12. ? 0. : k < -12. ? k * uSoft : -uSoft * log(1. + exp(-k)); }
 vec3 fog(vec3 c, vec3 v, float d) {
   float dy = abs(v.y) < .5 ? .5 : v.y;
   float a = 1. - exp(-uAir.y * d * max((layer(uCam.y + dy) - layer(uCam.y)) / dy, 0.));

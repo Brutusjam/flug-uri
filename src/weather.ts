@@ -109,6 +109,21 @@ export class Weather {
     this.left = 230 + Math.random() * 170;
   }
 
+  /** Dichtes Nebelmeer einer Aufgabe bis zu dieser Höhe; 0 = keines, 1 = ganz da */
+  private seaTop = FOG_TOP;
+  private sea = 0;
+  private lifting = 0;
+  veil(top: number) {
+    this.seaTop = top;
+    this.sea = 1;
+    this.lifting = 0;
+  }
+  /** Das Nebelmeer löst sich in so vielen Sekunden auf. */
+  lift(seconds: number) { this.lifting = 1 / seconds; }
+  /** Wie dicht der Nebel um das Auge ist, und seine Obergrenze; für die Beschriftung */
+  get mist() { return { deep: this.sea * this.murk, top: this.sea > 0.5 ? this.seaTop : -Infinity }; }
+  private murk = 0;
+
   /** `dt` in Sekunden; `playing`: nur dann vergeht die Zeit von selbst */
   update(dt: number, playing: boolean, eye = 2000) {
     if (this.time) {
@@ -129,7 +144,10 @@ export class Weather {
       const k = ease(this.blend), to: Air = AIR[this.now];
       for (const n of Object.keys(to) as (keyof Air)[]) air[n] = mix(from[n], to[n], k);
     }
-    this.paint(air.fog * Math.max(0, Math.min(1, (FOG_TOP + 40 - eye) / 90)));
+    this.sea = Math.max(0, this.sea - dt * this.lifting);
+    const sea = this.sea / (this.sea + air.fog * (1 - this.sea) || 1), top = mix(FOG_TOP, this.seaTop, sea);
+    this.murk = Math.max(air.fog, ease(this.sea)) * Math.max(0, Math.min(1, (top + mix(40, 16, sea) - eye) / mix(90, 44, sea)));
+    this.paint(this.murk, sea, top);
     this.thunder(dt, playing);
     // Regenbogen, wenn nach dem Regen die Sonne durchkommt
     const { el } = LIGHT;
@@ -154,7 +172,7 @@ export class Weather {
   }
 
   /** `murk`: 1 = mitten im Talnebel, die Sonne dringt kaum durch */
-  private paint(murk: number) {
+  private paint(murk: number, sea: number, top0: number) {
     const { hour: h, air } = this;
     let i = 1;
     while (HOURS[i].h < h) i++;
@@ -183,7 +201,8 @@ export class Weather {
     shared.uHazeSun.value.set(...(c('hazeSun').map((v) => v * (1 - cover)) as C));
     shared.uCloudA.value.set(...grey(c('cloudA'), dull * 0.8, COOL, 0.86));
     shared.uCloudB.value.set(...grey(c('cloudB'), dull * 0.8, COOL, 0.86));
-    shared.uAir.value.set(air.haze, air.fog * mix(0.0075, 0.0017, murk), FOG_TOP, cover);
+    shared.uAir.value.set(air.haze, Math.max(air.fog, ease(this.sea)) * mix(mix(0.0075, 0.03, sea), mix(0.0017, 0.021, sea), murk), top0, cover);
+    shared.uSoft.value = mix(26, 11, sea);
     shared.uSkyFx.value.set(stars, 1 - cover, shared.uSkyFx.value.z, air.clear);
     shared.uGround.value.set(air.line, air.wet, air.wind, Math.max(lamp, air.dim * 1.6));
 

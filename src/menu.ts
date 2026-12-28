@@ -1,11 +1,11 @@
 import type { Kind } from './animal';
 import { choices } from './store';
 
-export type Task = 'frei' | 'rettung' | 'tiere';
+export type Task = 'frei' | 'rettung' | 'tiere' | 'nebel';
 export type Page = 'aufgaben' | 'figur' | 'wetter' | 'karte' | 'tierbuch' | 'tasten' | 'einstellungen';
 
-const START: Record<Task, string> = { frei: 'Losfliegen', rettung: 'Rettung starten', tiere: 'Tiere suchen' };
-const AGAIN: Record<Task, string> = { frei: 'Zurück zum Start', rettung: 'Neu starten', tiere: 'Andere Gruppe suchen' };
+const START: Record<Task, string> = { frei: 'Losfliegen', rettung: 'Rettung starten', tiere: 'Tiere suchen', nebel: 'Suche starten' };
+const AGAIN: Record<Task, string> = { frei: 'Zurück zum Start', rettung: 'Neu starten', tiere: 'Andere Gruppe suchen', nebel: 'Neue Suche' };
 const HINT: Record<Kind | 'egal', string> = {
   egal: 'Zuerst kommen Tiere, die in deinem Tierbuch noch fehlen.',
   steinbock: 'Steinböcke leben weit oben an steilen Felsen, ab etwa 1750 m.',
@@ -82,6 +82,7 @@ export class Menu {
 
   private refresh() {
     $('hunt').hidden = this.task !== 'tiere';
+    $('fact').hidden = this.task !== 'nebel';
     if (this.go.disabled) return;
     this.go.textContent = this.same ? 'Weiter' : START[this.task];
     this.again.hidden = !this.same;

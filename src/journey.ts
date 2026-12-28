@@ -156,6 +156,12 @@ export class Journey {
     return this.tmp.x === x && this.tmp.z === z;
   }
 
+  /** Schiebt einen Punkt aus Bäumen und Häusern heraus */
+  clear(p: THREE.Vector3, r: number) {
+    this.trees.pushOut(p, r);
+    this.houses.pushOut(p, r);
+  }
+
   /** Nächster Platz rund um einen Punkt, der `ok` erfüllt */
   search(x: number, z: number, r0: number, r1: number, flat: number, ok: (x: number, z: number) => boolean) {
     for (let r = r0; r <= r1; r += Math.max(3, r * 0.12)) {

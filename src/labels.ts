@@ -15,6 +15,8 @@ export class Labels {
   readonly total: number;
   found = 0;
   private readonly v = new THREE.Vector3();
+  /** Dichter Nebel: wie nah am Auge, und bis zu welcher Höhe er die Namen verdeckt */
+  mist = { deep: 0, top: -Infinity };
   private clock = 0;
 
   constructor(private readonly root: HTMLElement, private readonly world: World, private readonly onFind: (title: string, name: string, detail: string) => void, private readonly roof: (x: number, z: number) => number) {
@@ -76,7 +78,7 @@ export class Labels {
     const cand: { t: Tag; x: number; y: number; p: number }[] = [];
     for (const t of this.tags) {
       const d = t.at.distanceTo(eye);
-      if (d > t.place.see * (t.shown ? 1.05 : 1)) { t.checked = -1; continue; }
+      if (t.at.y < this.mist.top || (this.mist.deep > 0.5 && d > 150) || d > t.place.see * (t.shown ? 1.05 : 1)) { t.checked = -1; continue; }
       this.v.copy(t.at).project(cam);
       if (this.v.z > 1 || this.v.z < -1 || Math.abs(this.v.x) > 1.02 || Math.abs(this.v.y) > 1.02) continue;
       if (t.checked < 0 || this.clock - t.checked > 0.35) {

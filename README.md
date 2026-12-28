@@ -23,7 +23,7 @@ Zuerst erscheint das Startbild, mit «Bereit» geht es ins Menü. Das Bild liegt
 
 Beim Start und jederzeit mit `Esc` öffnet sich das Menü:
 
-- **Aufgaben:** «Frei erkunden», «Rettung im Urnersee» oder «Tierbeobachtung». Jede Aufgabe beginnt gleich in der Nähe des Ziels.
+- **Aufgaben:** «Frei erkunden», «Rettung im Urnersee», «Tierbeobachtung» oder «Wanderer im Nebel». Jede Aufgabe beginnt gleich in der Nähe des Ziels.
 - **Figur:** Ina oder Julian. Beide können dasselbe.
 - **Wetter:** Wetter und Tageszeit fest wählen oder von selbst wechseln lassen.
 - **Karte** (`K`): das Gebiet von oben, mit deinem Standort, den entdeckten Orten und dem Ziel der Aufgabe.
@@ -58,6 +58,8 @@ Gelandet wird überall, wo es flach genug ist: nicht an steilen Hängen, im Wass
 
 **Tierbeobachtung:** Wähle Steinböcke, Gämsen, Murmeltiere oder «Egal welche». Ein goldenes Licht steht über den Tieren, eine Marke zeigt Richtung und Entfernung und im Anflug einen Landeplatz. Am oberen Rand steht immer der nächste Schritt. In der Nähe schweben kleine Rauten über den Tieren. Schleiche mit `C` und fotografiere mit `F` und der Leertaste. Rennen, zu nahes Herangehen und ein tief fliegender Adler verscheuchen die Tiere. Die letzten vier Bilder je Tierart bleiben im Browser auf deinem Computer gespeichert.
 
+**Wanderer im Nebel:** Zwei Wanderer haben sich im Nebelmeer verirrt. Flieg zum goldenen Licht, lande im Nebel und such zu Fuss. Die Gruppe ruft und gibt sechs Lichtzeichen in der Minute, wie beim alpinen Notsignal. Mit `H` rufst du selbst, dann antwortet sie gleich. «Hallo!» im Bild zeigt die ungefähre Richtung, so geht es auch ohne Ton. Hast du die beiden gefunden, folgen sie dir hinauf bis über den Nebel. Du hast fünf Minuten Zeit. Reicht das nicht, übernimmt die Bergrettung. Es gibt 16 Orte im Gebiet.
+
 ## Wetter und Tageszeit
 
 Sonne, Regen, Gewitter, Talnebel, Schnee in der Höhe und Föhn lösen sich langsam ab. Ein Tag dauert rund 30 Minuten, mit Morgenlicht, Alpenglühen und einer kurzen, hellen Nacht. Im Menü lassen sich Wetter und Tageszeit fest wählen. Beides ändert nur Bild und Ton, der Adler fliegt immer gleich.
@@ -87,6 +89,7 @@ Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `h
 | `src/rider.ts` | Auswahl von Ina oder Julian |
 | `src/homes.ts`, `src/landmarks.ts` | Fenster, Läden und Balkone aus der Nähe, Telldenkmal und Tellskapelle |
 | `src/rescue.ts`, `src/sound.ts` | Challenge «Kind im Urnersee», Geräusche |
+| `src/lost.ts` | Aufgabe «Wanderer im Nebel» |
 | `src/grass.ts`, `src/detail.ts` | Gras und scharfe Wege in der Nähe |
 | `src/labels.ts` | Beschriftung und Entdecken |
 

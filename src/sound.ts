@@ -104,6 +104,10 @@ export class Sound {
   /** Das Kind ist bei der Familie */
   setDown() { if (!this.speak('absetzen', 0.75)) this.play(chime); }
   click() { this.play(click); }
+  /** Gefunden */
+  found() { this.play(chime, 0.8); }
+  /** «Hallo!» mit Echo; `high`: Tonhöhe, `dull`: 0 nah und klar, 1 fern und dumpf */
+  hallo(volume: number, pan: number, high: number, dull = 0) { this.play((c, to, t) => hallo(c, to, t, high, dull), volume, pan); }
   /** Murmeltier: ein langer Pfiff vor dem Adler, sonst mehrere kurze */
   marmot(long: boolean, volume: number) { this.play((c, to, t) => marmot(c, to, t, long), volume); }
   /** Regen und Wind im Hintergrund, je 0 bis 1 */
@@ -194,6 +198,42 @@ export function cry(c: BaseAudioContext, to: AudioNode, t: number) {
   hiss.Q.value = 0.6;
   curve(air.gain, t, [[0, 0], [0.04, 0.12], [0.11, 0], [0.57, 0], [0.63, 0.12], [0.71, 0.1], [0.77, 0]]);
   breath.connect(hiss).connect(air).connect(to);
+  breath.start(t);
+  for (const o of [voice, wobble]) { o.start(t); o.stop(t + 1.25); }
+}
+
+/** «Hal-lo»: Hauch, dann A und O mit steigender Stimme, dazu ein Echo vom Berg */
+export function hallo(c: BaseAudioContext, to: AudioNode, t: number, high: number, dull: number) {
+  const mix = c.createBiquadFilter(), echo = c.createDelay(1), back = c.createGain();
+  mix.type = 'lowpass';
+  mix.frequency.value = 5200 - 3900 * dull;
+  mix.connect(to);
+  echo.delayTime.value = 0.42;
+  back.gain.value = 0.16 + 0.16 * dull;
+  mix.connect(echo).connect(back).connect(to);
+  const voice = c.createOscillator(), wobble = c.createOscillator(), depth = c.createGain(), level = c.createGain();
+  voice.type = 'sawtooth';
+  curve(voice.frequency, t, ([[0, 210], [0.1, 235], [0.34, 240], [0.44, 285], [0.8, 300], [1.15, 262]] as [number, number][]).map(([a, v]) => [a, v * high]));
+  wobble.frequency.value = 5.5;
+  depth.gain.value = 4 * high;
+  wobble.connect(depth).connect(voice.frequency);
+  curve(level.gain, t, [[0, 0], [0.07, 0], [0.13, 0.5], [0.32, 0.45], [0.39, 0.2], [0.47, 0.55], [0.85, 0.42], [1.2, 0]]);
+  voice.connect(level);
+  const size = 0.9 + 0.12 * high;
+  for (const [a, l, o, gain, q] of [[820, 420, 460, 1, 5], [1250, 1100, 800, 0.8, 6], [2700, 2500, 2500, 0.22, 8]]) {
+    const f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'bandpass';
+    f.Q.value = q;
+    curve(f.frequency, t, [[0, a * size], [0.31, a * size], [0.39, l * size], [0.5, o * size], [1.2, o * size]]);
+    g.gain.value = gain;
+    level.connect(f).connect(g).connect(mix);
+  }
+  const breath = noise(c, 0.2), hiss = c.createBiquadFilter(), air = c.createGain();
+  hiss.type = 'bandpass';
+  hiss.frequency.value = 1500;
+  hiss.Q.value = 0.7;
+  curve(air.gain, t, [[0, 0], [0.04, 0.14], [0.12, 0]]);
+  breath.connect(hiss).connect(air).connect(mix);
   breath.start(t);
   for (const o of [voice, wobble]) { o.start(t); o.stop(t + 1.25); }
 }

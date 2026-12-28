@@ -110,14 +110,14 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin: 0 2px 
 #menu .start { grid-column: 2; }
 fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.tasks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.tasks label { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 0 0 14px; border-radius: 10px; overflow: hidden; background: rgba(255, 253, 242, 0.1); cursor: pointer; }
+.tasks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.tasks label { position: relative; display: grid; grid-template: auto 1fr / 40% 1fr; align-content: start; border-radius: 10px; overflow: hidden; background: rgba(255, 253, 242, 0.1); cursor: pointer; }
 .tasks label:hover { background: rgba(255, 253, 242, 0.18); }
 .tasks label:has(:checked) { background: rgba(255, 201, 74, 0.2); box-shadow: 0 0 0 4px var(--gold); }
 .tasks input, .chips input, #rider input { position: absolute; opacity: 0; }
-.tasks img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
-.tasks strong { padding: 6px 14px 0; font-size: 21px; line-height: 1.2; }
-.tasks span { padding: 0 14px; line-height: 1.35; }
+.tasks img { display: block; grid-row: 1 / 3; width: 100%; height: 100%; min-height: 128px; object-fit: cover; }
+.tasks strong { padding: 10px 14px 0; font-size: 21px; line-height: 1.2; }
+.tasks span { padding: 3px 14px 10px; line-height: 1.3; }
 #hunt { display: grid; gap: 10px; }
 #state:empty { display: none; }
 #state { color: var(--gold); font-weight: 800; }

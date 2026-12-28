@@ -194,7 +194,7 @@ export class Wildlife extends THREE.Group {
     return true;
   }
   /** Name der nächsten bekannten Gegend */
-  area(h: Herd) {
+  area(h: { at: THREE.Vector3 }) {
     const near = this.world.places.filter((p) => p.find && p.k !== 'see').map((p) => ({ p, d: Math.hypot(p.x - h.at.x, p.z - h.at.z) })).sort((a, b) => a.d - b.d)[0];
     return `${near.p.n}, ${Math.round(h.at.y / 50) * 50} m ü. M.`;
   }
