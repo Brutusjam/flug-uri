@@ -91,6 +91,17 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin: 0 2px 
 #ready:hover { background: #ffd654; }
 #ready:focus-visible { outline: 4px solid var(--paper); outline-offset: 2px; }
 
+/* Gegenentwurf: Bild aus der App über das ganze Fenster, Schriftzug wie im Menü */
+#splash.neu { background: #8fcbe4; --big: clamp(110px, min(16vw, 26vh), 380px); }
+#splash.neu img { position: absolute; width: 100%; height: 100%; object-fit: cover; object-position: 60% 50%; }
+#splash.neu .title { position: absolute; left: 4.5vw; top: 4.5vh; color: #12323e; }
+#splash.neu h1 { position: relative; padding-top: calc(var(--big) * 0.98); font: 600 calc(var(--big) * 0.265)/1 'Alegreya', serif; white-space: nowrap; }
+#splash.neu .uri { position: absolute; left: calc(var(--big) * -0.02); top: calc(var(--big) * 0.12); font-size: calc(var(--big) * 1.15); line-height: 0.74; letter-spacing: -0.01em; }
+#splash.neu .i { position: relative; }
+#splash.neu svg { position: absolute; left: 50%; bottom: 0.85em; width: 0.6em; translate: -44% 0; rotate: -7deg; fill: #b4552d; overflow: visible; }
+#splash.neu #ready { left: auto; right: 4.5vw; top: auto; bottom: 4.5vh; translate: none; padding: 0.36em 1.5em 0.4em; border: 0; border-radius: 8px; background: var(--gold); color: var(--ink); font-size: clamp(22px, 3.6vh, 40px); box-shadow: none; }
+#splash.neu #ready:hover { background: #ffe07a; }
+
 /* Hauptmenü und Pause */
 #menu { position: fixed; inset: 0 auto 0 0; width: min(1180px, 100%); padding: 30px 130px 26px 40px; display: grid; grid-template: auto 1fr auto / 190px minmax(0, 1fr); gap: 18px 34px; background: linear-gradient(90deg, rgba(18, 46, 56, 0.94) 72%, rgba(18, 46, 56, 0.75) 86%, rgba(18, 46, 56, 0)); transition: opacity 0.5s, visibility 0.5s; }
 #menu.gone { opacity: 0; visibility: hidden; pointer-events: none; }

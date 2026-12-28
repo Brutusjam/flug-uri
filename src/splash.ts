@@ -3,10 +3,17 @@ export class Splash {
   /** true, solange das Startbild zu sehen ist */
   open = true;
   private readonly root = document.getElementById('splash')!;
-  private readonly button = document.getElementById('ready') as HTMLButtonElement;
+  private readonly button: HTMLButtonElement;
 
   /** `behind`: alles, was hinter dem Startbild liegt; `done`: danach */
   constructor(behind: HTMLElement[], done: () => void) {
+    // Gegenentwurf zum Vergleichen: ?start=neu
+    if (new URLSearchParams(location.search).get('start') === 'neu') {
+      const other = document.getElementById('splash-neu') as HTMLTemplateElement;
+      this.root.replaceChildren(other.content.cloneNode(true));
+      this.root.classList.add('neu');
+    }
+    this.button = document.getElementById('ready') as HTMLButtonElement;
     for (const b of behind) b.inert = true;
     this.button.focus();
     this.button.addEventListener('click', () => {
