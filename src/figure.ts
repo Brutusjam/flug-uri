@@ -57,6 +57,8 @@ export interface Pose {
   wind: number;
   /** Arme hoch und winken, 0 bis 1 */
   wave?: number;
+  /** Geduckt schleichen, 0 bis 1 */
+  crouch?: number;
 }
 
 /** Bewegliche Figur, 1.50 m gross. Ursprung zwischen den Füssen, Blick nach -z. */
@@ -75,6 +77,7 @@ export class Figure extends THREE.Group {
   private air = 0;
   private blow = 0;
   private hail = 0;
+  private duck = 0;
 
   constructor(look: Look) {
     super();
@@ -194,6 +197,7 @@ export class Figure extends THREE.Group {
     this.stride += (p.speed - this.stride) * ease(10);
     this.ride += ((p.riding ? 1 : 0) - this.ride) * ease(8);
     this.air += ((p.airborne ? 1 : 0) - this.air) * ease(12);
+    this.duck += ((p.crouch ?? 0) - this.duck) * ease(8);
     this.hail += ((p.wave ?? 0) - this.hail) * ease(7);
     this.blow += (Math.max(p.wind, Math.min(0.5, p.speed * 0.045)) - this.blow) * ease(4);
     const v = this.stride;
@@ -205,9 +209,9 @@ export class Figure extends THREE.Group {
     const mix = THREE.MathUtils.lerp;
     const breath = Math.sin(this.clock * 1.7) * 0.012;
 
-    this.hips.position.y = 0.72 + go * (0.012 + run * 0.045) * Math.abs(c) * (1 - R) - go * 0.02;
+    this.hips.position.y = 0.72 + go * (0.012 + run * 0.045) * Math.abs(c) * (1 - R) - go * 0.02 - this.duck * 0.31;
     this.hips.rotation.y = s * 0.1 * go * (1 - R);
-    const lean = -(0.04 * go + 0.2 * run) * (1 - R) - R * (0.12 + p.wind * 0.35);
+    const lean = -(0.04 * go + 0.2 * run) * (1 - R) - R * (0.12 + p.wind * 0.35) - this.duck * 0.55;
     this.torso.rotation.set(lean + breath, -s * 0.16 * go * (1 - R), 0);
     this.head.rotation.set(-lean * 0.75, Math.sin(this.clock * 0.37) * 0.22 * (1 - go) * (1 - R), 0);
 
@@ -219,8 +223,8 @@ export class Figure extends THREE.Group {
       const lift = Math.max(0, c * k);
       const leg = mix(q * amp + run * 0.12, 0.7 * (k > 0 ? 1 : 0.25), A);
       const knee = mix(-(0.1 * go + lift * (0.75 + run * 0.85) * go), k > 0 ? -1.1 : -0.6, A);
-      thigh.rotation.set(mix(leg, 1.02, R), 0, mix(0.02 * k, 0.72 * k, R));
-      shin.rotation.x = mix(knee, -1.25, R);
+      thigh.rotation.set(mix(leg, 1.02, R) + this.duck * 1.25, 0, mix(0.02 * k, 0.72 * k, R));
+      shin.rotation.x = mix(knee, -1.25, R) - this.duck * 2;
       const swing = mix(-q * (0.45 + run * 0.55) * go, 0.5, A);
       upper.rotation.set(mix(swing, 0.95 + p.wind * 0.2, R), 0, mix((0.13 + run * 0.08 + A * 0.7) * k, 0.12 * k, R));
       lower.rotation.x = mix(mix(0.18 + run * 1.15 * go + go * 0.12, 0.45, R), 0.35, this.hail);

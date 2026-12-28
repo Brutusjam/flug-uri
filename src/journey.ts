@@ -32,6 +32,8 @@ export class Journey {
   private readonly from = new THREE.Vector3();
   private readonly to = new THREE.Vector3();
   private readonly tmp = new THREE.Vector3();
+  /** Empfindlichkeit der Maus, mit Zoom feiner */
+  lookGain = 1;
   private landing: THREE.Vector3 | null = null;
   private time = 0;
   private angle = 0;
@@ -40,6 +42,8 @@ export class Journey {
   private leash = 60;
   private message = '';
   private messageFor = 0;
+  /** Der Adler kreist hoch oben, um Tiere nicht zu stören */
+  high = false;
   /** Getragenes Kind: Landen geht nur am Ziel */
   cargo: THREE.Vector3 | null = null;
 
@@ -155,8 +159,7 @@ export class Journey {
   }
 
   /** Kann das Mädchen in gerader Linie dorthin gehen? */
-  private walkable(x: number, z: number) {
-    const a = this.feet;
+  walkable(x: number, z: number, a = this.feet) {
     const d = Math.hypot(x - a.x, z - a.z);
     const n = Math.ceil(d / 1.5);
     let last = this.world.height(a.x, a.z);
@@ -343,7 +346,7 @@ export class Journey {
     }
 
     // ---------- zu Fuss
-    walker.look(...drag);
+    walker.look(...drag, this.lookGain);
     walker.update(dt, { walk: c.walk, run: c.dive });
     this.feet.copy(walker.pos);
     const away = Math.hypot(flight.pos.x - this.feet.x, flight.pos.z - this.feet.z);
@@ -362,8 +365,9 @@ export class Journey {
       }
     } else {
       this.angle += dt * 0.42;
-      const x = this.feet.x + Math.cos(this.angle) * 46, z = this.feet.z + Math.sin(this.angle) * 46;
-      this.steer(dt, new THREE.Vector3(x, Math.max(this.feet.y + 34, this.world.height(x, z) + 24), z), 24, false);
+      const wide = this.high ? 95 : 46;
+      const x = this.feet.x + Math.cos(this.angle) * wide, z = this.feet.z + Math.sin(this.angle) * wide;
+      this.steer(dt, new THREE.Vector3(x, Math.max(this.feet.y + (this.high ? 170 : 34), this.world.height(x, z) + (this.high ? 145 : 24)), z), this.high ? 42 : 24, false);
     }
   }
 }

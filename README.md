@@ -33,6 +33,10 @@ Gelandet wird überall, wo es flach genug ist: nicht an steilen Hängen, im Wass
 
 **Kind im Urnersee:** Irgendwo auf dem See ruft ein Kind um Hilfe. Mit `H` nimmst du an. Flieg tief über das Wasser, der Adler greift das Kind, und setze es mit `E` bei der Familie am Ufer ab. Reicht die Zeit nicht, übernimmt die Seerettung. Nach der Rettung kannst du die Challenge in der Pause erneut starten.
 
+## Tiere beobachten
+
+Steinböcke und Gämsen leben oben an den Felsen, Murmeltiere auf den Alpwiesen. Sobald eine Gruppe in der Nähe ist, zeigt eine Marke zu ihr. Lande mit Abstand, schleiche mit `C` und fotografiere mit `F` und der Leertaste. Rennen, zu nahes Herangehen und ein tief fliegender Adler verscheuchen die Tiere. Deine Bilder liegen im Tierbuch (`B`) und bleiben im Browser auf deinem Computer gespeichert, die letzten vier je Tierart.
+
 ## Töne
 
 Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `hilfe.mp3`, `pickup.mp3` und `absetzen.mp3` aus `public/ton`. Fehlt eine Datei, ersetzt sie ein im Browser erzeugtes Geräusch. Alle übrigen Töne entstehen im Browser.

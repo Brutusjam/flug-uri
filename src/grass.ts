@@ -41,6 +41,7 @@ export class Grass extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.Shade
           uSize: { value: new THREE.Vector2(meta.w * meta.step, meta.h * meta.step) },
           uFocus: { value: new THREE.Vector3() },
           uFeet: { value: new THREE.Vector3(0, -1e4, 0) },
+          uGrazed: { value: new THREE.Vector3(0, 0, 0) },
         },
         side: THREE.DoubleSide,
         vertexShader: common + /* glsl */ `
@@ -50,7 +51,7 @@ uniform highp sampler2D tHeight;
 uniform sampler2D tShade, tMask, tDetail;
 uniform vec4 uGrid, uDetail;
 uniform vec2 uSize;
-uniform vec3 uFocus, uFeet;
+uniform vec3 uFocus, uFeet, uGrazed;
 varying vec3 vP, vC;
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float ground(vec2 p) {
@@ -85,6 +86,8 @@ void main() {
   if (y > 2350.) return;
   float patchy = fbm(p * .09);
   float tall = mix(.28, .62, smoothstep(.36, .62, patchy)) * mix(1., .6, smoothstep(1300., 2000., y)) * (.75 + .5 * h3) * size;
+  // kurz gefressen, wo Tiere weiden
+  tall *= mix(.42, 1., smoothstep(uGrazed.z * .6, uGrazed.z + .01, distance(p, uGrazed.xy)));
   float flower = step(.955 - .06 * smoothstep(.5, .62, fbmB(p * .07)), h1) * step(m.r, .4);
   vec3 q = position;
   if (bloom > .5) {
@@ -111,6 +114,10 @@ void main() {
       }),
     );
     this.frustumCulled = false;
+  }
+
+  graze(at: THREE.Vector3 | null) {
+    if (at) this.material.uniforms.uGrazed.value.set(at.x, at.z, 26);
   }
 
   update(focus: THREE.Vector3, feet: THREE.Vector3 | null, visible: boolean) {
