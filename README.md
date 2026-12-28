@@ -1,4 +1,6 @@
-# Flug über Uri
+# Uri – Abenteuer in den Bergen
+
+*Flieg mit dem Adler*
 
 Eine Webapp, in der Ina oder Julian auf einem Steinadler über den Kanton Uri fliegt, landet, zu Fuss weiterwandert und Berge, Täler und Orte entdeckt. Gemalt wirkender Look, echtes Gelände und echte Namen von swisstopo.
 

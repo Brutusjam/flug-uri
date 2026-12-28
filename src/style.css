@@ -78,7 +78,12 @@ kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin: 0 2px 
 /* Startbild und Pause */
 #menu { position: fixed; inset: 0 auto 0 0; width: min(1180px, 100%); padding: 30px 130px 26px 40px; display: grid; grid-template: auto 1fr auto / 190px minmax(0, 1fr); gap: 18px 34px; background: linear-gradient(90deg, rgba(18, 46, 56, 0.94) 72%, rgba(18, 46, 56, 0.75) 86%, rgba(18, 46, 56, 0)); transition: opacity 0.5s, visibility 0.5s; }
 #menu.gone { opacity: 0; visibility: hidden; pointer-events: none; }
-#menu h1 { grid-column: 1 / -1; }
+#brand { --big: 124px; grid-column: 1 / -1; position: relative; justify-self: start; padding: calc(var(--big) * 0.12) 0 6px calc(var(--big) * 1.62); color: var(--paper); }
+#brand h1 { font: 600 calc(var(--big) * 0.42)/1 'Alegreya', serif; }
+#brand .uri { position: absolute; left: 0; bottom: calc(var(--big) * 0.02); font-size: var(--big); line-height: 0.74; letter-spacing: -0.01em; color: var(--gold); }
+#brand .i { position: relative; }
+#brand svg { position: absolute; left: 50%; bottom: 0.85em; width: 0.6em; translate: -44% 0; rotate: -7deg; fill: var(--paper); overflow: visible; }
+#brand p { margin: 0.1em 0 0; font: italic 500 calc(var(--big) * 0.225)/1.2 'Alegreya', serif; }
 #nav { display: flex; flex-direction: column; gap: 6px; }
 #nav button { padding: 9px 16px; border: 0; border-radius: 8px; background: none; text-align: left; font-size: 20px; font-weight: 800; }
 #nav button:hover { background: rgba(255, 253, 242, 0.14); }
@@ -162,7 +167,7 @@ dialog a { color: #0d5f74; }
 .more-shots img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
 dialog form button { padding: 7px 20px; border: 0; border-radius: 6px; background: var(--ink); color: var(--paper); }
 @media (max-width: 1560px) { #keys { bottom: 52px; } #act { bottom: 112px; } }
-@media (max-width: 760px) { #menu { grid-template: auto auto 1fr auto / 1fr; padding: 16px; gap: 12px; background: rgba(18, 46, 56, 0.94); } #nav { flex-flow: row wrap; } #nav button { padding: 5px 10px; font-size: 17px; } #menu .start { grid-column: 1; } .tasks { grid-template-columns: 1fr; } }
-@media (max-height: 800px) { #menu { padding-block: 18px 16px; gap: 12px 30px; } h1 { font-size: 40px; } #pane h2 { font-size: 27px; } #pane section { gap: 10px; } #nav button { padding: 7px 14px; } dl { gap: 4px; } }
+@media (max-width: 760px) { #brand { --big: min(88px, 15vw) !important; } #menu { grid-template: auto auto 1fr auto / 1fr; padding: 16px; gap: 12px; background: rgba(18, 46, 56, 0.94); } #nav { flex-flow: row wrap; } #nav button { padding: 5px 10px; font-size: 17px; } #menu .start { grid-column: 1; } .tasks { grid-template-columns: 1fr; } }
+@media (max-height: 800px) { #menu { padding-block: 18px 16px; gap: 12px 30px; } #brand { --big: 88px; } #pane h2 { font-size: 27px; } #pane section { gap: 10px; } #nav button { padding: 7px 14px; } dl { gap: 4px; } }
 @media (min-width: 1700px) and (min-height: 950px) { #menu { zoom: 1.25; } }
 @media (prefers-reduced-motion: reduce) { #flash.on { animation: none; } .tag, #toast, #menu, #hint, #keys, #act, #task { transition: none; } }
