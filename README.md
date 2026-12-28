@@ -17,7 +17,7 @@ npm run fliegen
 
 ## Startbild
 
-Zuerst erscheint das Startbild, mit «Bereit» geht es ins Menü. Das Bild liegt in `src/bilder/startbild.jpg` (16:9). Steht der Titel schon im Bild, trägst du in `index.html` bei `#splash` die Klasse `titel-im-bild` ein.
+Zuerst erscheint das Startbild, mit «Bereit» geht es ins Menü. Das Bild liegt in `src/bilder/startbild.webp`, der Titel ist Teil des Bildes.
 
 ## Menü
 
