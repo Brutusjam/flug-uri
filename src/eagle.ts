@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TriangleSoup, random, unit, type V3 } from './mesh';
+import { Sculpt, mixTo, smooth, type P3 } from './sculpt';
 import { common, shared } from './shaders';
 
 /** Gross genug, um ein Mädchen zu tragen: rund 15 m Spannweite */
@@ -19,11 +20,8 @@ const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const arr = (v: THREE.Vector3): V3 => [v.x, v.y, v.z];
 
 /** Steinadler aus einzelnen Federn. Blickt nach -z, rechter Flügel nach +x, Spannweite knapp 3 Einheiten. */
-function build() {
-  const s = new TriangleSoup();
-  const up = vec(0, 1, 0);
-
-  const feather = (at: THREE.Vector3, dir: THREE.Vector3, normal: THREE.Vector3, len: number, width: number, c0: V3, c1: V3, bend = 0, tip = 0.8) => {
+function feathers(s: TriangleSoup) {
+  return (at: THREE.Vector3, dir: THREE.Vector3, normal: THREE.Vector3, len: number, width: number, c0: V3, c1: V3, bend = 0, tip = 0.8) => {
     const d = dir.clone().normalize();
     const side = new THREE.Vector3().crossVectors(d, normal).normalize();
     const n = new THREE.Vector3().crossVectors(side, d).normalize();
@@ -50,6 +48,12 @@ function build() {
       s.tri(a.m, b.r, b.m, nr, nr, nr, dim(a.col), dim(b.col), dim(b.col));
     }
   };
+}
+
+function build() {
+  const s = new TriangleSoup();
+  const up = vec(0, 1, 0);
+  const feather = feathers(s);
 
   for (const k of [1, -1]) {
     const shoulder = vec(0.09 * k, 0.05, -0.16);
@@ -68,11 +72,11 @@ function build() {
       const d = b.clone().sub(a).normalize();
       const x = new THREE.Vector3().crossVectors(d, up).normalize();
       const y = new THREE.Vector3().crossVectors(x, d);
-      for (let i = 0; i < 7; i++) {
-        const [q0, q1] = [i, i + 1].map((j) => x.clone().multiplyScalar(Math.cos((j / 7) * 6.283)).addScaledVector(y, Math.sin((j / 7) * 6.283)));
+      for (let i = 0; i < 16; i++) {
+        const [q0, q1] = [i, i + 1].map((j) => x.clone().multiplyScalar(Math.cos((j / 16) * 6.283)).addScaledVector(y, Math.sin((j / 16) * 6.283)));
         const P = [a.clone().addScaledVector(q0, r0), a.clone().addScaledVector(q1, r0), b.clone().addScaledVector(q1, r1), b.clone().addScaledVector(q0, r1)].map(arr);
-        s.tri(P[0], P[1], P[2], arr(q0), arr(q1), arr(q1), MID);
-        s.tri(P[0], P[2], P[3], arr(q0), arr(q1), arr(q0), MID);
+        s.tri(P[0], P[1], P[2], arr(q0), arr(q1), arr(q1), mix(MID, GOLD, 0.35));
+        s.tri(P[0], P[2], P[3], arr(q0), arr(q1), arr(q0), mix(MID, GOLD, 0.35));
       }
     }
   }
@@ -81,7 +85,7 @@ function build() {
   for (let i = -3; i <= 3; i++) { const a = (i / 3) * 0.42; feather(vec(Math.sin(a) * 0.05, 0.022, 0.16), vec(Math.sin(a), -0.06, Math.cos(a)), up, 0.24, 0.08, MID, BROWN); }
 
   // Rumpf und Kopf als Rotationskörper: z, Radius, Mittelhöhe
-  const body = [[0.3, 0.02, 0.02], [0.22, 0.07, 0.02], [0.1, 0.108, 0.02], [-0.05, 0.122, 0.02], [-0.18, 0.112, 0.022], [-0.27, 0.085, 0.03], [-0.33, 0.07, 0.042], [-0.39, 0.077, 0.052], [-0.45, 0.074, 0.054], [-0.5, 0.05, 0.048], [-0.525, 0.02, 0.042]];
+  const body = [[0.3, 0.02, 0.02], [0.22, 0.07, 0.02], [0.1, 0.108, 0.02], [-0.05, 0.122, 0.02], [-0.18, 0.112, 0.022], [-0.27, 0.085, 0.03], [-0.32, 0.06, 0.04]];
   const K = 12;
   const ring = ([z, r, y]: number[], g: number): V3 => [Math.cos((g / K) * 6.283) * r, Math.sin((g / K) * 6.283) * r * 0.9 + y, z];
   const tone = (z: number) => (z < -0.2 ? mix(MID, GOLD, Math.min(1, (-0.2 - z) * 7)) : mix(MID, BROWN, Math.max(0, Math.min(1, (z + 0.2) * 3))));
@@ -112,17 +116,96 @@ function build() {
     leg(0.055, -0.15, -0.025, 0.013, 0.04, 0.014, [0.92, 0.72, 0.24]);
     for (const [x, z] of [[0.034, -0.075], [0.055, -0.085], [0.074, -0.075], [0.055, 0.015]]) leg(x, -0.183, z, 0.011, 0.01, 0.03, [0.92, 0.72, 0.24]);
   }
-  // Schnabel
-  const beak: V3 = [0.95, 0.75, 0.2];
-  const hook: V3 = [0.2, 0.18, 0.18];
+  return s.geometry();
+}
+
+/** Hals und Kopf: rundliche Form, goldenes Gefieder, grosse warme Augen und ein Hakenschnabel */
+function buildHead() {
+  const s = new Sculpt();
+  const feather = feathers(s);
+  const LIGHT: V3 = [0.9, 0.72, 0.45], EYE: V3 = [0.95, 0.6, 0.14], INK: V3 = [0.09, 0.06, 0.06];
+  const C: P3 = [0, 0.092, -0.445], R: P3 = [0.083, 0.082, 0.096];
+  const neck = (v: number): [P3, number] => {
+    const z = -0.19 - 0.24 * v;
+    return [[0, 0.024 + 0.062 * smooth(v, 0, 1), z], 0.114 - 0.042 * smooth(v, 0, 0.85) + 0.012 * v];
+  };
+  s.face((u, v) => { const [c, r] = neck(v), a = u * Math.PI * 2; return [Math.sin(a) * r, c[1] + Math.cos(a) * r * 0.94, c[2]]; }, (_, v) => neck(v)[0], 28, 10, (u, v) => mixTo(MID, GOLD, Math.min(1, v * 1.6) * (0.6 + 0.4 * Math.cos(u * Math.PI * 2))));
+  s.face((u, v) => {
+    const a = u * Math.PI * 2, b = v * Math.PI, y = Math.cos(b), z = -Math.sin(b) * Math.cos(a), x = Math.sin(b) * Math.sin(a);
+    // flachere Stirn, volle Wangen
+    return [C[0] + x * R[0] * (1 + 0.06 * smooth(-y, 0, 0.7)), C[1] + y * R[1] * (1 - 0.1 * smooth(-z, 0.3, 1) * smooth(y, 0, 1)), C[2] + z * R[2]];
+  }, () => C, 40, 28, (_, v) => mixTo(LIGHT, GOLD, smooth(v, 0.15, 0.75)));
+
+  // Gefieder in versetzten Reihen vom Scheitel über Hals und Brust
+  const rnd = random(8);
+  for (let row = 0; row < 11; row++) {
+    const v = row / 10, [c, r] = neck(1 - v), n = 15;
+    for (let i = 0; i < n; i++) {
+      const a = ((i + (row % 2) * 0.5) / n) * Math.PI * 2, O = vec(Math.sin(a), Math.cos(a), 0);
+      const lit = 0.5 + 0.5 * Math.cos(a), base = mix(mix(GOLD, LIGHT, 0.5 * lit), MID, v * 0.75 + rnd() * 0.12);
+      feather(vec(O.x * r, c[1] + O.y * r * 0.94, c[2] - 0.012), vec(O.x * 0.16, O.y * 0.16, 1), O, 0.066 + 0.03 * v, 0.036 + 0.008 * v, base, mix(base, BROWN, 0.45), -0.12, 0.35);
+    }
+  }
+  for (let row = 0; row < 5; row++)
+    for (let i = 0; i < 9; i++) {
+      const b = 0.25 + row * 0.27, a = ((i + (row % 2) * 0.5) / 9 - 0.5) * 3.6;
+      const O = vec(Math.sin(a) * Math.sin(b), Math.cos(a) * Math.sin(b), Math.cos(b)); // um die Achse nach hinten
+      if (O.y < -0.35) continue;
+      const base = mix(LIGHT, GOLD, 0.25 + rnd() * 0.4);
+      feather(vec(C[0] + O.x * R[0], C[1] + O.y * R[1], C[2] + 0.02 + O.z * R[2] * 0.7 - 0.05), vec(O.x * 0.5, O.y * 0.4, 1), O, 0.06, 0.03, base, mix(base, MID, 0.5), -0.1, 0.35);
+    }
+
+  // Schnabel: gelbe Wachshaut, dunkler Haken, freundlich hochgezogener Schnabelwinkel
+  const CERE: V3 = [0.98, 0.78, 0.22], HORN: V3 = [0.25, 0.24, 0.29];
+  const beakTone = (_: number, v: number): V3 => mixTo(CERE, HORN, smooth(v, 0.3, 0.55));
+  s.strand([[0, 0.093, -0.505], [0, 0.097, -0.56], [0, 0.083, -0.604], [0, 0.05, -0.622], [0, 0.027, -0.612]], (t) => 0.036 * (1 - t ** 1.5) + 0.001, (t) => 0.029 * (1 - t ** 1.7) + 0.001, beakTone, [0, 0.03, -0.5], 24, 16);
+  s.strand([[0, 0.06, -0.505], [0, 0.056, -0.55], [0, 0.049, -0.592]], (t) => 0.027 * (1 - t ** 2) + 0.001, (t) => 0.013 * (1 - t ** 2) + 0.001, (_, v) => mixTo(CERE, HORN, 0.25 + smooth(v, 0.3, 0.8) * 0.6), [0, 0.1, -0.5], 14, 12);
   for (const k of [1, -1]) {
-    s.tri([0, 0.075, -0.515], [0.026 * k, 0.045, -0.51], [0, 0.03, -0.6], [0, 1, 0], [k, 0, 0], [0, 0, -1], beak, beak, hook);
-    s.tri([0.026 * k, 0.045, -0.51], [0, 0.012, -0.51], [0, 0.03, -0.6], [k, 0, 0], [0, -1, 0], [0, -1, 0], beak, beak, hook);
+    s.cord([[0.022 * k, 0.068, -0.572], [0.034 * k, 0.066, -0.535], [0.049 * k, 0.071, -0.512], [0.058 * k, 0.081, -0.5]], 0.0052, mix(CERE, [0.75, 0.4, 0.15], 0.35), 14);
+    s.pebble([0.03 * k, 0.1, -0.543], [0.0035, 0.0045, 0.007], HORN, 1, 8);
+
+    // Auge als gewölbte Kappe, Farbringe ohne harte Schichten
+    const A = vec(0.72 * k, 0.2, -0.66).normalize(), U = new THREE.Vector3().crossVectors(vec(0, 1, 0), A).normalize(), V = new THREE.Vector3().crossVectors(A, U);
+    const cap = (cu: number, cv: number, size: number, high: number, lift: number, tint: (u: number, v: number) => V3, rings: number) =>
+      s.face((u, v) => {
+        const a = u * Math.PI * 2, d = A.clone().addScaledVector(U, cu + Math.cos(a) * v * size).addScaledVector(V, cv + Math.sin(a) * v * size * high).normalize(), h = 1 + lift + 0.07 * size * (1 - v * v);
+        return [C[0] + d.x * R[0] * h, C[1] + d.y * R[1] * h, C[2] + d.z * R[2] * h];
+      }, () => C, 56, rings, tint);
+    cap(0, 0, 0.4, 1, 0.055, (u, v) => {
+      // oberes Lid, leicht gesenkt: ruhiger, freundlicher Blick
+      const high = Math.sin(u * Math.PI * 2) * v + 0.1 * (Math.cos(u * Math.PI * 2) * v) ** 2;
+      if (high > 0.76) return mix(GOLD, MID, 0.45);
+      if (high > 0.69) return INK;
+      if (v > 0.84) return INK;
+      if (v < 0.45) return INK;
+      const low = 0.5 - 0.5 * Math.sin(u * Math.PI * 2);
+      return mixTo(mixTo(EYE, [0.62, 0.3, 0.06], smooth(v, 0.6, 0.84) * 0.6), [1, 0.86, 0.42], low * 0.75);
+    }, 40);
+    cap(-0.12, 0.09, 0.1, 1.1, 0.1, () => [1, 1, 1], 4);
+    cap(0.11, -0.13, 0.05, 1, 0.1, () => [1, 0.95, 0.82], 4);
+    // sanft geschwungene Braue, aussen nicht hinuntergezogen
+    const brow: P3[] = [-1, -0.5, 0, 0.5, 1].map((q) => {
+      const d = A.clone().addScaledVector(U, q * 0.44).addScaledVector(V, 0.55 - 0.17 * q * q + 0.11 * q * k).normalize();
+      return [C[0] + d.x * R[0] * 1.07, C[1] + d.y * R[1] * 1.07, C[2] + d.z * R[2] * 1.07];
+    });
+    s.strand(brow, (t) => 0.0062 * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.1)) + 0.0005, () => 0.005, mix(MID, BROWN, 0.1), C, 16, 8);
   }
   return s.geometry();
 }
 
+const paint = common + /* glsl */ `
+varying vec3 vP, vN, vC;
+void main() {
+  vec3 N = normalize(vN), V = normalize(uCam - vP);
+  if (dot(N, V) < 0.) N = -N;
+  float rim = pow(1. - abs(dot(N, V)), 3.);
+  float k = smoothstep(.02, .20, dot(N, uSun));
+  vec3 c = mix(vC * vec3(.72, .72, .86), vC * vec3(1.16, 1.09, .95), k) + vec3(1., .9, .6) * rim * .18 * k;
+  gl_FragColor = vec4(finish(c), 1.);
+}`;
+
 export class Eagle extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+  readonly head: THREE.Mesh;
   private phase = 0;
   private beat = 0;
   private fold = 0;
@@ -175,6 +258,17 @@ void main() {
 }`,
       }),
     );
+    this.head = new THREE.Mesh(
+      buildHead(),
+      new THREE.ShaderMaterial({
+        uniforms: shared,
+        side: THREE.DoubleSide,
+        vertexShader: 'attribute vec3 color; varying vec3 vP, vN, vC; void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = mat3(modelMatrix) * normal; vC = color; gl_Position = projectionMatrix * viewMatrix * w; }',
+        fragmentShader: paint,
+      }),
+    );
+    this.head.frustumCulled = false;
+    this.add(this.head);
     this.scale.setScalar(EAGLE_SCALE);
     this.rotation.order = 'YXZ';
     this.frustumCulled = false;

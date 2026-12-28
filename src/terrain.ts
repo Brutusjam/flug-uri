@@ -56,16 +56,33 @@ uniform vec4 uBlob[2];
 uniform vec4 uDetail;
 uniform sampler2D tDetail;
 
+// Kleine Wellen als Höhenfeld, zwei Züge laufen gegeneinander
+float swell(vec2 q) { return fbm(q * vec2(.085, .13) + uT * vec2(.16, .10)) + .8 * fbmB(q * vec2(.12, .075) - uT * vec2(.11, .17)); }
+float ripple(vec2 q) { return ns(q * vec2(.55, .9) + uT * vec2(.5, .8)) + ns(q * vec2(1., .6) - uT * vec2(.7, .4)); }
+
 vec3 water(vec3 p, float m, float light, float dist) {
   vec3 V = normalize(p - uCam);
   vec2 q = p.xz;
   bool lake = p.y < 437.;
-  float shore = textureLod(tMask, (q - uGrid.xy) / uSize.xy, 5.).g;
-  vec3 deep = mix(vec3(.09, .42, .48), vec3(.33, .70, .66), smoothstep(.98, .55, shore));
+  vec2 uv = (q - uGrid.xy) / uSize.xy;
+  float shore = textureLod(tMask, uv, 5.).g;
+  float bank = textureLod(tMask, uv, 2.5).g;
+  float shallow = 1. - smoothstep(.45, 1., bank);
+  // Tiefes Blaugrün, gegen das Ufer türkis und durchsichtig bis zum Grund
+  vec3 deep = mix(vec3(.05, .36, .47), vec3(.16, .60, .62), smoothstep(.98, .55, shore));
+  deep = mix(deep, vec3(.36, .78, .70), shallow * .8);
   vec2 drift = vec2(uT * .8, uT * .5);
   float wave = fbm((q + drift) * vec2(.010, .022));
-  vec3 N = normalize(vec3((wave - .5) * .10, 1., (fbmB((q - drift) * .013) - .5) * .10));
-  vec3 R = reflect(V, N);
+  float close = smoothstep(900., 60., dist), mid = smoothstep(5000., 500., dist);
+  vec2 g = (vec2(wave, fbmB((q - drift) * .013)) - .5) * .10;
+  if (mid > 0.) {
+    float e = 1.2, s = swell(q);
+    g += (vec2(swell(q + vec2(e, 0.)), swell(q + vec2(0., e))) - s) * .42 * mid;
+    if (close > 0.) { float r = ripple(q); g += (vec2(ripple(q + vec2(.35, 0.)), ripple(q + vec2(0., .35))) - r) * .11 * close; }
+  }
+  vec3 N = normalize(vec3(g.x, 1., g.y));
+  // Spiegelbild: in die Länge gezogen und von den Wellen zerteilt
+  vec3 R = reflect(V, normalize(vec3(g.x * .5, 1., g.y * .5)));
   R.y = abs(R.y) + .01;
   vec3 rc = skyColor(R);
   if (lake) {
@@ -74,19 +91,41 @@ vec3 water(vec3 p, float m, float light, float dist) {
       vec3 h = p + R * t;
       float g = textureLod(tFar, (h.xz - uFar.xy) / uFar.zw, 0.).r;
       if (h.y < g) {
-        rc = haze(mix(vec3(.17, .37, .25), vec3(.39, .43, .39), smoothstep(1100., 2100., g)), h);
+        vec3 land = mix(vec3(.16, .38, .24), mix(vec3(.45, .58, .30), vec3(.52, .52, .47), smoothstep(1300., 2000., g)), smoothstep(700., 1300., g));
+        rc = haze(land, h);
         break;
       }
       t = t * 1.19 + 25.;
       if (h.y > 3300.) break;
     }
   }
-  float fr = lake ? .12 + .75 * pow(1. - max(dot(-V, N), 0.), 3.5) : .18;
-  vec3 c = mix(deep * (.72 + .28 * light), rc, fr);
+  float fr = lake ? .10 + .78 * pow(1. - max(dot(-V, N), 0.), 3.2) : .16;
+  vec3 c = mix(deep * (.70 + .30 * light), rc, fr * (1. - .45 * shallow));
+  // Wellenkämme als feine, gemalte Linien
+  float lines = abs(fbm(q * vec2(.11, .19) + uT * vec2(.10, .16)) - fbmB(q * vec2(.15, .11) - uT * vec2(.12, .07)));
+  float crest = smoothstep(.028, .008, lines) * smoothstep(.46, .60, fbmB(q * .021 + uT * .02));
+  c += vec3(.42, .52, .48) * crest * smoothstep(420., 40., dist) * (.35 + .65 * light) * .75;
   float rip = ns(q * vec2(.030, .12) + wave * 3. + uT * vec2(.05, .16));
-  c += vec3(.55, .62, .55) * smoothstep(.83, .87, rip) * smoothstep(6000., 900., dist) * .20 * light;
-  float foam = smoothstep(.55, .60, m) * (1. - smoothstep(.72, .96, m)) * smoothstep(5000., 1200., dist);
-  return mix(c, vec3(.93, .98, .94), lake ? foam * .6 : 0.);
+  c += vec3(.55, .62, .55) * smoothstep(.83, .87, rip) * smoothstep(6000., 900., dist) * smoothstep(80., 420., dist) * .22 * light;
+  // Sonnenglitzern: Funken, die aufblitzen und erlöschen
+  float sun = pow(max(dot(reflect(V, normalize(vec3(g.x * 1.6, 1., g.y * 1.6))), uSun), 0.), 26.);
+  float path = pow(max(dot(normalize(R.xz), normalize(uSun.xz)), 0.), 5.);
+  float cellSize = clamp(dist * .012, .35, 26.);
+  cellSize = exp2(floor(log2(cellSize)));
+  vec2 k = q / cellSize, id = floor(k), f = fract(k) - .5;
+  vec3 hs = fract(vec3(id.xyx) * vec3(.1031, .1030, .0973)); hs += dot(hs, hs.yzx + 33.33); hs = fract((hs.xxy + hs.yzz) * hs.zyx);
+  vec2 off = f - (hs.xy - .5) * .6;
+  float star = max(smoothstep(.13, .0, length(off * vec2(.6, 1.6))), smoothstep(.36, .0, abs(off.x) + abs(off.y) * 9.) );
+  float blink = pow(.5 + .5 * sin(uT * (1.5 + 2.5 * hs.z) + hs.x * 40.), 6.);
+  c += vec3(1., .96, .80) * star * blink * step(.62, hs.y) * light * (.08 + .92 * path) * (lake ? 1. : .5) * smoothstep(9000., 2500., dist);
+  c += vec3(1., .90, .62) * sun * .75 * light;
+  // Brandung: heller Saum, der ans Ufer läuft
+  float edge = smoothstep(5000., 1200., dist);
+  float beat = fbm(q * .22) * 2.2;
+  float surf = smoothstep(.50, .56, m) * (1. - smoothstep(.54 + .04 * sin(uT * .9 + beat * 3.), .64 + .05 * sin(uT * .9 + beat * 3.), m + (fbm(q * .7) - .5) * .12));
+  float run = fract(m * 3.4 + uT * .13 + beat * .35);
+  surf = max(surf, smoothstep(.10, .03, abs(run - .5)) * smoothstep(.55, .62, m) * (1. - smoothstep(.74, .96, m)) * step(.46, fbmB(q * .31 + uT * .05)) * .7);
+  return mix(c, vec3(.95, .99, .96) * (.75 + .25 * light), lake ? surf * edge * .8 : 0.);
 }
 
 void main() {
@@ -134,6 +173,10 @@ void main() {
     vec3 grass = meadow(q, vP.y, up);
     grass *= 1.01 + (.16 * smoothstep(.45, .55, fine) - .08) * mix(.3, 1., smoothstep(3500., 600., dist));
     grass *= 1. + (.10 * step(.5, fbm(q * .16)) - .05) * smoothstep(1500., 200., dist);
+#ifdef NEAR
+    // zwischen den Halmen ist der Boden dunkler und satter
+    grass *= mix(vec3(1.), vec3(.74, .84, .74) * (.90 + .22 * fbmB(q * 1.1)), smoothstep(42., 14., dist) * (1. - smoothstep(.02, .3, max(road, path))));
+#endif
     // Fels
     float strata = fbm(vec2((q.x + q.y) * .004, vP.y * .022) + mid * .8);
     float crack = fbmB(vec2((abs(N.x) > abs(N.z) ? q.y : q.x) * .018, vP.y * .0035));
@@ -157,6 +200,17 @@ void main() {
     a *= 1. + (fbmB(q * 2.1) - .5) * .28 * close;
     a = mix(a, vec3(.88, .83, .68), smoothstep(.3, .6, road) * .85 * (1. - forest * .6 * (1. - inside)));
     a = mix(a, mix(vec3(.74, .64, .46), vec3(.86, .77, .58), smoothstep(.4, .6, fbm(q * 1.3))), smoothstep(.35, .6, path) * .9);
+#ifdef NEAR
+    // Kiesstrand: Gras läuft aus, Kies wird zum Wasser hin nass
+    float strand = smoothstep(.10, .30, bank + (fbm(q * .9) - .5) * .22) * inside * (1. - steep) * (1. - smoothstep(.3, .6, max(road, path)));
+    vec2 peb = q * 5.5 + vec2(fbm(q * 2.), fbmB(q * 2.)) * 1.4, pf = fract(peb) - .5;
+    float seed = ns(floor(peb) * 7.31 + .5);
+    vec3 gravel = mix(vec3(.66, .63, .56), vec3(.86, .80, .68), fbmB(q * .8));
+    vec3 pebble = mix(vec3(.52, .54, .55), vec3(.90, .85, .76), seed) * (1.04 - .45 * dot(pf, pf) + .25 * dot(pf, vec2(-.8, -.3)));
+    gravel = mix(gravel, pebble, smoothstep(.47, .40, length(pf * vec2(1., 1.2))) * smoothstep(.36, .42, seed) * smoothstep(60., 14., dist));
+    gravel *= mix(1., .68, smoothstep(.36, .50, bank));
+    a = mix(a, gravel, strand);
+#endif
     c = lit(a, dot(N, uSun), light);
   }
   if (wet > .01) c = mix(c, water(vP, max(m.g, stream), light, dist), wet);

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { BARN, FARM, HALL, HomeDetails, TOWN } from './homes';
+import { isLandmark } from './landmarks';
 import { TriangleSoup, instanced, random, unit, type V3 } from './mesh';
 import { common, shared } from './shaders';
 import type { World } from './world';
@@ -41,6 +43,7 @@ interface Block { x: number; z: number; c: number; s: number; hw: number; hd: nu
 
 export class Houses extends THREE.Group {
   private readonly chunks: { mesh: THREE.Mesh; sphere: THREE.Sphere }[] = [];
+  private readonly details = new HomeDetails();
   private readonly bins = new Map<string, Block[]>();
 
   constructor(world: World) {
@@ -53,9 +56,11 @@ attribute vec3 color;
 attribute vec4 spot; // x, y, z, Winkel
 attribute vec4 size; // Breite, Höhe, Tiefe, Sockel unter dem Boden
 attribute vec4 tint;
+attribute vec2 kind; // Art, Zufall
 varying vec3 vP, vC, vN;
 varying vec4 vF;     // Stelle auf der Wand, Wandbreite, Wandhöhe
 varying vec2 vS;     // Sonne, Zufall
+varying vec2 vK;     // Art, Wandseite
 void main() {
   float s = smoothstep(${REACH.toFixed(1)}, ${(REACH * 0.8).toFixed(1)}, distance(spot.xyz, uCam));
   mat2 r = mat2(cos(spot.w), -sin(spot.w), sin(spot.w), cos(spot.w));
@@ -70,13 +75,14 @@ void main() {
   vN.xz = r * vN.xz;
   vP = spot.xyz + q;
   vC = roof ? tint.rgb : color;
-  vS = vec2(tint.a, fract(spot.x * .137 + spot.z * .291));
+  vS = vec2(tint.a, kind.y);
+  vK = vec2(kind.x, normal.z > .5 ? 0. : normal.z < -.5 ? 1. : normal.x > .5 ? 2. : 3.);
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
 }`,
       fragmentShader: common + /* glsl */ `
 varying vec3 vP, vC, vN;
 varying vec4 vF;
-varying vec2 vS;
+varying vec2 vS, vK;
 void main() {
   vec3 c = vC;
   float near = smoothstep(520., 220., length(vP - uCam));
@@ -87,19 +93,26 @@ void main() {
       d *= .90 + .14 * step(.22, fract(vF.y * 2.2)) + .08 * (ns(vF.xy * vec2(3., 2.2)) - .5);
     } else {
       float wide = vF.z, high = vF.y, wall = vF.w;
-      bool wood = vS.y > .45 && wide < 26.;
-      vec3 plaster = mix(vec3(.95, .92, .83), vec3(.93, .84, .70), step(.7, fract(vS.y * 7.)));
-      d = plaster;
-      if (wood && high > 2.7) d = mix(vec3(.50, .33, .21), vec3(.62, .43, .27), fract(vS.y * 13.)) * (.88 + .16 * step(.12, fract(high * 3.2)));
-      if (high < .5) d = vec3(.62, .60, .56); // Sockel
+      bool barn = vK.x > 1.5 && vK.x < 2.5, farm = vK.x > .5 && vK.x < 1.5;
+      // Dorf: verputzt in warmen Tönen; Bauernhaus: Blockbau auf gemauertem Sockel; Stall: verwittertes Holz
+      float pick = fract(vS.y * 7.);
+      vec3 plaster = pick < .3 ? vec3(.95, .92, .83) : pick < .5 ? vec3(.94, .84, .66) : pick < .65 ? vec3(.92, .77, .66) : pick < .8 ? vec3(.80, .85, .78) : vec3(.90, .87, .80);
+      d = plaster * (.985 + .03 * ns(vF.xy * 1.7 + vS.y * 40.));
+      if (farm && high > 2.7 || barn) {
+        vec3 timber = barn ? mix(vec3(.40, .33, .27), vec3(.50, .37, .26), fract(vS.y * 13.)) : mix(vec3(.45, .28, .17), vec3(.62, .42, .25), fract(vS.y * 13.));
+        float beam = fract(high * 3.2);
+        float grain = ns(vec2(vF.x * 1.3 + floor(high * 3.2) * 7.3, high * 9.));
+        d = timber * (.80 + .22 * smoothstep(.04, .2, beam) * smoothstep(1., .8, beam)) * (.86 + .28 * grain);
+      }
+      if (high < (barn || farm ? .7 : .5)) d = vec3(.62, .60, .56) * (.85 + .3 * ns(vF.xy * vec2(2., 3.)));
       float count = max(1., floor((wide - 1.) / 2.7));
       float cell = (wide - 1.) / count;
       float t = (vF.x / (wide - 1.) + .5) * count;
       float along = (fract(t) - .5) * cell;
       float floorNo = floor((high - .2) / 2.8);
       float v = high - .2 - floorNo * 2.8;
-      bool inner = t > 0. && t < count && floorNo * 2.8 + 2.6 < wall;
-      bool door = floorNo < .5 && abs(vN.y) < .1 && floor(t) == floor(count * .5) && vS.y * 10. > fract(vF.z) * 4.;
+      bool inner = !barn && t > 0. && t < count && floorNo * 2.8 + 2.6 < wall;
+      bool door = floorNo < .5 && floor(t) == floor(count * .5) && vK.y == (farm ? 2. : 0.);
       if (inner && door) {
         if (abs(along) < .62 && v < 2.25) d = abs(along) < .50 && v < 2.12 ? vec3(.40, .26, .17) : vec3(.80, .76, .66);
       } else if (inner && v > .85 && v < 2.2) {
@@ -109,6 +122,10 @@ void main() {
         else if (e < .92 && cell > 2.) d = shutter * (.9 + .14 * step(.5, fract(v * 7.)));
         // Geranien
         if (e < .56 && v < 1.02 && fract(vS.y * 31.) > .4) d = mix(vec3(.25, .45, .22), vec3(.86, .22, .24), step(.55, ns(vec2(along * 40. + vF.x * 9., v * 40.))));
+      }
+      if (barn && (vK.y == 0. || vK.y == 2.)) {
+        float W = min(3., wide - 1.6) * .5, G = min(2.7, wall - .6) + .1;
+        if (abs(vF.x) < W && high < G) d = vec3(.50, .37, .27) * (.86 + .18 * step(.12, fract(vF.x / .3))) * (abs(vF.x) < .08 || abs(high - .4) < .1 || abs(high - G + .3) < .1 ? .75 : 1.);
       }
       if (wall - high < .5 && wall > high) d *= .78; // Schatten unter dem Dach
     }
@@ -137,6 +154,19 @@ void main() {
     };
     const rnd = random(99);
     const H = world.houses;
+    // Wie viele Nachbarn hat ein Haus? Daraus ergibt sich Dorf oder Einzelhof
+    const crowd = new Map<string, number[]>();
+    for (let i = 0; i < H.length; i += 7) {
+      const k = `${Math.floor(H[i] / 60)},${Math.floor(H[i + 1] / 60)}`, l = crowd.get(k);
+      if (l) l.push(i);
+      else crowd.set(k, [i]);
+    }
+    const near = (x: number, z: number) => {
+      let n = -1;
+      const i = Math.floor(x / 60), j = Math.floor(z / 60);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const k of crowd.get(`${i + a},${j + b}`) ?? []) if (Math.hypot(H[k] - x, H[k + 1] - z) < 60) n++;
+      return n;
+    };
     for (let i = 0; i < H.length; i += 7) {
       const [x, z, w0, d0, h0, a, church] = H.subarray(i, i + 7);
       const w = w0 * 1.12, d = d0 * 1.12, h = h0 * 1.25;
@@ -148,17 +178,23 @@ void main() {
       const cellar = ground - base;
       const sun = world.near.sunlit(x, z);
       const big = w0 * d0 > 900 && !church;
-      put(big ? 1 : 0, [x, base, z, a, w, h + cellar, d, cellar, ...(big ? [0.62, 0.62, 0.6] : ROOFS[(rnd() * 4) | 0]), sun]);
+      const n = near(x, z), seed = Math.abs((x * 0.137 + z * 0.291) % 1), area = w0 * d0;
+      const kind = big ? HALL : church ? TOWN : area < 85 && n < 7 && h0 < 10 ? BARN : n < 8 && area < 330 ? FARM : TOWN;
+      const tile = (big ? [0.62, 0.62, 0.6] : ROOFS[(rnd() * 4) | 0]).map((c, k) => (kind === BARN ? c * 0.55 + [0.2, 0.17, 0.15][k] : c)) as V3;
+      if (!isLandmark(x, z)) {
+        put(big ? 1 : 0, [x, base, z, a, w, h + cellar, d, cellar, ...tile, sun, kind, seed]);
+        if (!church) this.details.register({ x, z, ground, a, w, d, wall: 0.72 * (h + cellar) - cellar, eave: 0.68 * (h + cellar) - cellar, roof: 1.25 * (h + cellar) - cellar, kind, seed, tile, sun });
+      }
       block(x, z, a, w, d, base + (h + cellar) * (big ? 0.87 : 1.25));
-      if (church && w0 > 18) {
+      if (church && w0 > 18 && !isLandmark(x, z)) {
         const tx = x + Math.cos(a) * w * 0.5, tz = z - Math.sin(a) * w * 0.5;
-        put(2, [tx, base, tz, a, 8, 44 + cellar, 8, cellar, 1, 1, 1, sun]);
+        put(2, [tx, base, tz, a, 8, 44 + cellar, 8, cellar, 1, 1, 1, sun, TOWN, seed]);
         block(tx, tz, a, 8, 8, base + 44 + cellar);
       }
     }
     for (const [key, rows] of groups) {
       const pick = (from: number) => new THREE.InstancedBufferAttribute(Float32Array.from(rows.flatMap((r) => r.slice(from, from + 4))), 4);
-      const g = instanced(SHAPES[+key[0]], { spot: pick(0), size: pick(4), tint: pick(8) });
+      const g = instanced(SHAPES[+key[0]], { spot: pick(0), size: pick(4), tint: pick(8), kind: new THREE.InstancedBufferAttribute(Float32Array.from(rows.flatMap((r) => r.slice(12, 14))), 2) });
       g.instanceCount = rows.length;
       const mesh = new THREE.Mesh(g, mat);
       mesh.frustumCulled = false;
@@ -167,6 +203,7 @@ void main() {
       this.chunks.push({ mesh, sphere });
       this.add(mesh);
     }
+    this.add(this.details);
   }
 
   private around(x: number, z: number) {
@@ -198,6 +235,7 @@ void main() {
   }
 
   update(eye: THREE.Vector3, fr: THREE.Frustum) {
+    this.details.update(eye);
     for (const { mesh, sphere } of this.chunks) mesh.visible = sphere.distanceToPoint(eye) < REACH && fr.intersectsSphere(sphere);
   }
 }

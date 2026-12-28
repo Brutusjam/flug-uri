@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isClearing } from './landmarks';
 import { TriangleSoup, instanced, random, unit, type V3 } from './mesh';
 import { common, shared } from './shaders';
 import type { World } from './world';
@@ -109,6 +110,7 @@ export class Trees extends THREE.Group {
     const rnd = random(i * 7919 + j * 104729 + 17);
     const lists: number[][][] = [[], []];
     const plant = (x: number, z: number, forest: boolean) => {
+      if (isClearing(x, z)) return;
       const y = near.height(x, z);
       const pine = forest && y + rnd() * 500 > 780;
       const pal = pine ? CONIFER : LEAF;

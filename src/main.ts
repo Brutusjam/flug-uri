@@ -3,7 +3,7 @@ import './style.css';
 import { DetailMap } from './detail';
 import { Eagle, EAGLE_SCALE, SEAT } from './eagle';
 import { Controls, Flight } from './flight';
-import { Figure, GIRL } from './figure';
+import { Figure, INA } from './figure';
 import { Grass } from './grass';
 import { Houses } from './houses';
 import { Journey } from './journey';
@@ -16,6 +16,7 @@ import { Sound } from './sound';
 import { Terrain } from './terrain';
 import { Trees } from './trees';
 import { Walker } from './walk';
+import { Landmarks } from './landmarks';
 import { Wildlife } from './wildlife';
 import { loadWorld } from './world';
 
@@ -43,10 +44,10 @@ async function start() {
   const trees = new Trees(world);
   const houses = new Houses(world);
   const eagle = new Eagle();
-  const girl = new Figure(GIRL);
+  const girl = new Figure(INA);
   const grass = new Grass(world);
   const detail = new DetailMap(world);
-  scene.add(createSky(), terrain, trees, houses, grass, eagle);
+  scene.add(createSky(), terrain, trees, houses, grass, eagle, new Landmarks(world));
 
   const cam = new THREE.PerspectiveCamera(52, 1, 2, 70000);
   const flight = new Flight(world, (x, z) => houses.top(x, z, 4));
