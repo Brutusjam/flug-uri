@@ -10,6 +10,7 @@ export class Sound {
   private out?: GainNode;
   private on = true;
   private readonly clips = new Map<Clip, AudioBuffer>();
+  private air?: { rain: GainNode; wind: GainNode; tone: BiquadFilterNode };
   private voice?: { source: AudioBufferSourceNode; level: GainNode };
 
   /** Browser erlauben Ton erst nach einem Klick oder Tastendruck. */
@@ -20,6 +21,7 @@ export class Sound {
       this.out.gain.value = +this.on;
       this.out.connect(this.ctx.destination);
       for (const c of CLIPS) void this.load(c);
+      this.air = weatherBed(this.ctx, this.out);
     }
     void this.ctx.resume();
   }
@@ -85,6 +87,17 @@ export class Sound {
   click() { this.play(click); }
   /** Murmeltier: ein langer Pfiff vor dem Adler, sonst mehrere kurze */
   marmot(long: boolean, volume: number) { this.play((c, to, t) => marmot(c, to, t, long), volume); }
+  /** Regen und Wind im Hintergrund, je 0 bis 1 */
+  ambience(rain: number, wind: number) {
+    const { ctx, air } = this;
+    if (!ctx || !air) return;
+    const t = ctx.currentTime, gust = 0.72 + 0.28 * Math.sin(t * 0.7) * Math.sin(t * 0.31 + 1);
+    air.rain.gain.setTargetAtTime(rain * 0.11, t, 0.6);
+    air.wind.gain.setTargetAtTime(wind * 0.2 * gust, t, 0.4);
+    air.tone.frequency.setTargetAtTime(260 + 420 * wind * gust, t, 0.5);
+  }
+  /** Donner, `delay` Sekunden nach dem Blitz */
+  thunder(delay: number, volume: number) { this.play((c, to, t) => thunder(c, to, t + delay), volume); }
   horn(volume: number, pan: number) { this.play(horn, volume, pan); }
 }
 
@@ -100,6 +113,33 @@ function noise(c: BaseAudioContext, seconds: number) {
   const s = c.createBufferSource();
   s.buffer = b;
   return s;
+}
+
+/** Zwei Rauschschleifen, die das Wetter lauter und leiser stellt */
+function weatherBed(c: AudioContext, to: AudioNode) {
+  const layer = (type: BiquadFilterType, hz: number, q: number) => {
+    const n = noise(c, 5), f = c.createBiquadFilter(), g = c.createGain();
+    n.loop = true;
+    f.type = type;
+    f.frequency.value = hz;
+    f.Q.value = q;
+    g.gain.value = 0;
+    n.connect(f).connect(g).connect(to);
+    n.start();
+    return { f, g };
+  };
+  const rain = layer('highpass', 1900, 0.4), wind = layer('bandpass', 300, 0.8);
+  return { rain: rain.g, wind: wind.g, tone: wind.f };
+}
+
+/** Tiefes Grollen, das in mehreren Wellen ausrollt */
+function thunder(c: BaseAudioContext, to: AudioNode, t: number) {
+  const n = noise(c, 5.2), f = c.createBiquadFilter(), g = c.createGain();
+  f.type = 'lowpass';
+  curve(f.frequency, t, [[0, 700], [0.4, 260], [5, 90]]);
+  curve(g.gain, t, [[0, 0], [0.05, 0.5], [0.35, 0.28], [0.8, 0.55], [1.5, 0.2], [2.1, 0.36], [3.2, 0.1], [5.1, 0]]);
+  n.connect(f).connect(g).connect(to);
+  n.start(t);
 }
 
 function whistle(c: BaseAudioContext, to: AudioNode, t: number) {

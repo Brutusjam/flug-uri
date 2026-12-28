@@ -141,14 +141,14 @@ void main() {
     c = mix(c, vec3(.46, .50, .53), step(.72, h2) * .7);
     c = mix(c, vec3(.42, .50, .26), smoothstep(.3, .9, nn.y) * (1. - shore) * .55); // Moos
     c *= mix(1., .72, smoothstep(.42, .6, wetness));
-    vC = lit(c, dot(nn, uSun), sh.b * cloudShadow(p));
+    vC = lit(c, dot(nn, uSun), sunlight(sh.ba) * cloudShadow(p));
     gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
     return;
   }
   if (m.a > .3 || max(dt.r, max(dt.g, dt.b)) > .3 || up < .74) return;
   if (m.r > .4 && h3 > .16) return; // im Wald nur vereinzelt
   float y = ground(p);
-  if (y > 2350.) return;
+  if (y > min(2350., uGround.x + 30. + h2 * 90.)) return;
   float patchy = fbm(p * .09);
   float reed = smoothstep(.02, .10, m.a) * step(up, 2.) * smoothstep(.45, .6, fbmB(p * .05));
   float tall = mix(.26, .60, smoothstep(.36, .62, patchy)) * mix(1., .6, smoothstep(1300., 2000., y)) * (.75 + .5 * h3) * size;
@@ -171,7 +171,7 @@ void main() {
   float a = h2 * 6.283;
   q.xz = mat2(cos(a), sin(a), -sin(a), cos(a)) * q.xz;
   float bend = q.y * q.y / max(tall, .1);
-  vec2 wind = vec2(.8, .35) * (.18 + .30 * sin(uT * 1.9 + p.x * .22 + p.y * .13) + .12 * sin(uT * 4.3 + h1 * 6.));
+  vec2 wind = vec2(.8, .35) * uGround.z * (.18 + .30 * sin(uT * 1.9 + p.x * .22 + p.y * .13) + .12 * sin(uT * 4.3 + h1 * 6.));
   vec2 off = p - uFeet.xz;
   float push = smoothstep(.9, .1, length(off)) * step(abs(uFeet.y - y), 1.2);
   q.xz += bend * wind + normalize(off + .001) * push * bend * 1.6;
@@ -185,7 +185,7 @@ void main() {
     c *= mix(vec3(.66, .78, .70), vec3(1.24, 1.20, 1.06), smoothstep(0., .95, position.y)) * (.92 + .16 * h3);
     c = mix(c, vec3(.60, .66, .34) * (.7 + .5 * position.y), reed * .5);
   }
-  float s = sh.b * cloudShadow(p) * (1. - .5 * smoothstep(.3, .6, m.r));
+  float s = sunlight(sh.ba) * cloudShadow(p) * (1. - .5 * smoothstep(.3, .6, m.r));
   vC = lit(c, dot(normalize(vec3(n.x, up, n.y)), uSun), s);
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
 }`,

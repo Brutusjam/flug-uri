@@ -200,8 +200,8 @@ void main() {
   if (dot(N, V) < 0.) N = -N;
   float rim = pow(1. - abs(dot(N, V)), 3.);
   float k = smoothstep(.02, .20, dot(N, uSun));
-  vec3 c = mix(vC * vec3(.72, .72, .86), vC * vec3(1.16, 1.09, .95), k) + vec3(1., .9, .6) * rim * .18 * k;
-  gl_FragColor = vec4(finish(c), 1.);
+  vec3 c = mix(vC * vec3(.72, .72, .86) * uAmb, vC * vec3(1.16, 1.09, .95) * uKey, k) + vec3(1., .9, .6) * uKey * rim * .18 * k;
+  gl_FragColor = vec4(finish(uAir.y > 0. ? haze(c, vP) : c), 1.);
 }`;
 
 export class Eagle extends THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
@@ -253,8 +253,8 @@ void main() {
   if (dot(N, V) < 0.) N = -N;
   float rim = pow(1. - abs(dot(N, V)), 3.);
   float k = smoothstep(.30, .42, dot(N, uSun));
-  vec3 c = mix(vC * vec3(.62, .66, .84), vC * vec3(1.28, 1.18, .98), k) + vec3(1., .9, .6) * rim * .18 * k;
-  gl_FragColor = vec4(finish(c), 1.);
+  vec3 c = mix(vC * vec3(.62, .66, .84) * uAmb, vC * vec3(1.28, 1.18, .98) * uKey, k) + vec3(1., .9, .6) * uKey * rim * .18 * k;
+  gl_FragColor = vec4(finish(uAir.y > 0. ? haze(c, vP) : c), 1.);
 }`,
       }),
     );

@@ -156,18 +156,26 @@ export const isLandmark = (x: number, z: number) => SITES.some((s) => Math.hypot
 export const isClearing = (x: number, z: number) => SITES.some((s) => Math.hypot(s.x - x, s.z - z) < s.clear);
 
 export class Landmarks extends THREE.Group {
-  constructor(world: World) {
+  private readonly parts: { x: number; z: number; mat: THREE.ShaderMaterial }[] = [];
+
+  constructor(private readonly world: World) {
     super();
-    const H = world.houses, mat = figureMaterial();
-    mat.side = THREE.DoubleSide;
-    // Schatten der Figur auf dem Pflaster
-    mat.fragmentShader = mat.fragmentShader
-      .replace('void main() {', 'uniform vec4 uBlob[2];\nvoid main() {')
-      .replace('  gl_FragColor', `  if (N.y > .9 && vP.y < ${(SQUARE.level + 0.6).toFixed(2)}) for (int i = 0; i < 2; i++) c *= 1. - .45 * uBlob[i].w * smoothstep(1., .15, length(vP.xz - uBlob[i].xy) / max(uBlob[i].z, .01));
-  gl_FragColor`);
+    const H = world.houses;
+    const paint = () => {
+      const mat = figureMaterial();
+      mat.side = THREE.DoubleSide;
+      // Schatten der Figur auf dem Pflaster
+      mat.fragmentShader = mat.fragmentShader
+        .replace('void main() {', 'uniform vec4 uBlob[2];\nvoid main() {')
+        .replace('  gl_FragColor', `  if (N.y > .9 && vP.y < ${(SQUARE.level + 0.6).toFixed(2)}) for (int i = 0; i < 2; i++) c *= 1. - .45 * uBlob[i].w * smoothstep(1., .15, length(vP.xz - uBlob[i].xy) / max(uBlob[i].z, .01));
+    gl_FragColor`);
+      return mat;
+    };
     for (let i = 0; i < H.length; i += 7) {
       const site = SITES.find((s) => Math.hypot(s.x - H[i], s.z - H[i + 1]) < 1);
       if (!site) continue;
+      const mat = paint();
+      this.parts.push({ x: site.x, z: site.z, mat });
       const m = site.build ? new THREE.Mesh(site.build(), mat) : tell(world.monument, mat);
       let turn = H[i + 5];
       const y = world.near.height(site.x, site.z) + (site.build ? 0 : 0.06);
@@ -180,5 +188,10 @@ export class Landmarks extends THREE.Group {
       m.rotation.y = turn;
       this.add(m);
     }
+  }
+
+  /** Schatten der Berge folgt dem Sonnenstand */
+  update() {
+    for (const { x, z, mat } of this.parts) mat.uniforms.uLight.value = this.world.near.sunlit(x, z);
   }
 }

@@ -81,7 +81,7 @@ void main() {
   float l = uLight * cloudShadow(vP.xz);
   float k = smoothstep(.02, .14, dot(N, uSun)) * l;
   float rim = pow(1. - max(dot(N, V), 0.), 3.) * (.10 + .30 * k) * smoothstep(-.3, .4, N.y + .2);
-  vec3 c = mix(vC * vec3(.76, .73, .80) + vec3(.01, .015, .03), vC * vec3(1.12, 1.05, .92), k) + vec3(1., .93, .75) * rim;
+  vec3 c = mix((vC * vec3(.76, .73, .80) + vec3(.01, .015, .03)) * uAmb, vC * vec3(1.12, 1.05, .92) * uKey, k) + vec3(1., .93, .75) * uKey * rim;
   gl_FragColor = vec4(finish(haze(c, vP)), 1.);
 }`,
   });

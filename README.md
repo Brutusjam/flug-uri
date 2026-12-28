@@ -41,6 +41,10 @@ Gelandet wird überall, wo es flach genug ist: nicht an steilen Hängen, im Wass
 
 Steinböcke und Gämsen leben oben an den Felsen, Murmeltiere auf den Alpwiesen. Sobald eine Gruppe in der Nähe ist, zeigt eine Marke zu ihr. Lande mit Abstand, schleiche mit `C` und fotografiere mit `F` und der Leertaste. Rennen, zu nahes Herangehen und ein tief fliegender Adler verscheuchen die Tiere. Deine Bilder liegen im Tierbuch (`B`) und bleiben im Browser auf deinem Computer gespeichert, die letzten vier je Tierart.
 
+## Wetter und Tageszeit
+
+Sonne, Regen, Gewitter, Talnebel, Schnee in der Höhe und Föhn lösen sich langsam ab. Ein Tag dauert rund 30 Minuten, mit Morgenlicht, Alpenglühen und einer kurzen, hellen Nacht. Im Menü lassen sich Wetter und Tageszeit fest wählen. Beides ändert nur Bild und Ton, der Adler fliegt immer gleich.
+
 ## Schwächere Computer
 
 Die App passt die Auflösung laufend an die Rechenleistung an. Genügt das nicht, schaltet sie nach einigen Sekunden auf eine sparsame Stufe: einfacheres Gras, weniger ferne Bäume und einfachere Spiegelungen im See. Neu laden setzt sie zurück.

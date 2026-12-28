@@ -93,7 +93,7 @@ vec3 water(vec3 p, float m, float light, float dist) {
       vec3 h = p + R * t;
       float g = textureLod(tFar, (h.xz - uFar.xy) / uFar.zw, 0.).r;
       if (h.y < g) {
-        vec3 land = mix(vec3(.16, .38, .24), mix(vec3(.45, .58, .30), vec3(.52, .52, .47), smoothstep(1300., 2000., g)), smoothstep(700., 1300., g));
+        vec3 land = uAmb * mix(vec3(.16, .38, .24), mix(vec3(.45, .58, .30), vec3(.52, .52, .47), smoothstep(1300., 2000., g)), smoothstep(700., 1300., g));
         rc = haze(land, h);
         break;
       }
@@ -102,13 +102,13 @@ vec3 water(vec3 p, float m, float light, float dist) {
     }
   }
   float fr = lake ? .10 + .78 * pow(1. - max(dot(-V, N), 0.), 3.2) : .16;
-  vec3 c = mix(deep * (.70 + .30 * light), rc, fr * (1. - .45 * shallow));
+  vec3 c = mix(deep * (.70 * uAmb + .30 * light * uKey), rc, fr * (1. - .45 * shallow));
   // Wellenkämme als feine, gemalte Linien
   float lines = abs(fbm(q * vec2(.11, .19) + uT * vec2(.10, .16)) - fbmB(q * vec2(.15, .11) - uT * vec2(.12, .07)));
   float crest = smoothstep(.028, .008, lines) * smoothstep(.46, .60, fbmB(q * .021 + uT * .02));
-  c += vec3(.42, .52, .48) * crest * smoothstep(420., 40., dist) * (.35 + .65 * light) * .75;
+  c += vec3(.42, .52, .48) * uAmb * crest * smoothstep(420., 40., dist) * (.35 + .65 * light) * .75;
   float rip = ns(q * vec2(.030, .12) + wave * 3. + uT * vec2(.05, .16));
-  c += vec3(.55, .62, .55) * smoothstep(.83, .87, rip) * smoothstep(6000., 900., dist) * smoothstep(80., 420., dist) * .22 * light;
+  c += vec3(.55, .62, .55) * uKey * smoothstep(.83, .87, rip) * smoothstep(6000., 900., dist) * smoothstep(80., 420., dist) * .22 * light;
   // Sonnenglitzern: Funken, die aufblitzen und erlöschen
   float sun = pow(max(dot(reflect(V, normalize(vec3(g.x * 1.6, 1., g.y * 1.6))), uSun), 0.), 26.);
   float path = pow(max(dot(normalize(R.xz), normalize(uSun.xz)), 0.), 5.);
@@ -119,15 +119,21 @@ vec3 water(vec3 p, float m, float light, float dist) {
   vec2 off = f - (hs.xy - .5) * .6;
   float star = max(smoothstep(.13, .0, length(off * vec2(.6, 1.6))), smoothstep(.36, .0, abs(off.x) + abs(off.y) * 9.) );
   float blink = pow(.5 + .5 * sin(uT * (1.5 + 2.5 * hs.z) + hs.x * 40.), 6.);
-  c += vec3(1., .96, .80) * star * blink * step(.62, hs.y) * light * (.08 + .92 * path) * (lake ? 1. : .5) * smoothstep(9000., 2500., dist);
-  c += vec3(1., .90, .62) * sun * .75 * light;
+  c += vec3(1., .96, .80) * uKey * uSkyFx.y * star * blink * step(.62, hs.y) * light * (.08 + .92 * path) * (lake ? 1. : .5) * smoothstep(9000., 2500., dist);
+  // Ringe der Regentropfen
+  if (uGround.y > .05 && dist < 110. && p.y < uGround.x) {
+    vec2 rq = q * 1.1, ri = floor(rq), rf = fract(rq) - .5;
+    float rh = fract(sin(dot(ri, vec2(12.99, 78.23))) * 437.5), rt = fract(uT * 1.1 + rh);
+    c += uAmb * .30 * uGround.y * smoothstep(.05, .0, abs(length(rf) - rt * .42)) * (1. - rt) * step(.35, rh) * smoothstep(110., 30., dist);
+  }
+  c += vec3(1., .90, .62) * uKey * uSkyFx.y * sun * .75 * light;
   // Brandung: heller Saum, der ans Ufer läuft
   float edge = smoothstep(5000., 1200., dist);
   float beat = fbm(q * .22) * 2.2;
   float surf = smoothstep(.50, .56, m) * (1. - smoothstep(.54 + .04 * sin(uT * .9 + beat * 3.), .64 + .05 * sin(uT * .9 + beat * 3.), m + (fbm(q * .7) - .5) * .12));
   float run = fract(m * 3.4 + uT * .13 + beat * .35);
   surf = max(surf, smoothstep(.10, .03, abs(run - .5)) * smoothstep(.55, .62, m) * (1. - smoothstep(.74, .96, m)) * step(.46, fbmB(q * .31 + uT * .05)) * .7);
-  return mix(c, vec3(.95, .99, .96) * (.75 + .25 * light), lake ? surf * edge * .8 : 0.);
+  return mix(c, vec3(.95, .99, .96) * (.75 * uAmb + .25 * light * uKey), lake ? surf * edge * .8 : 0.);
 }
 
 void main() {
@@ -159,7 +165,7 @@ void main() {
 #else
   float ice = m.b, road = 0., stream = 0., path = 0., inside = 0.;
 #endif
-  float light = sh.b * cloudShadow(q);
+  float light = sunlight(sh.ba) * cloudShadow(q);
 #ifdef NEAR
   for (int i = 0; i < 2; i++) light *= 1. - uBlob[i].w * smoothstep(uBlob[i].z, uBlob[i].z * .35, length(q - uBlob[i].xy));
 #endif
@@ -215,6 +221,9 @@ void main() {
     gravel *= mix(1., .68, smoothstep(.36, .50, bank));
     a = mix(a, gravel, strand);
 #endif
+    a *= 1. - .20 * uGround.y; // nass
+    float fresh = smoothstep(uGround.x - 90., uGround.x + 170., vP.y + (mid - .5) * 260. + (fine - .5) * 160.) * smoothstep(.50, .68, up);
+    a = mix(a, vec3(.93, .96, .98), fresh * (1. - .5 * forest));
     c = lit(a, dot(N, uSun), light);
   }
   if (wet > .01) c = mix(c, water(vP, max(m.g, stream), light, dist), wet);
