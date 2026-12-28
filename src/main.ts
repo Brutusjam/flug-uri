@@ -17,6 +17,7 @@ import { Rider } from './rider';
 import { shared } from './shaders';
 import { createSky } from './sky';
 import { Sound } from './sound';
+import { Splash } from './splash';
 import { Terrain } from './terrain';
 import { Trees } from './trees';
 import { Walker } from './walk';
@@ -40,6 +41,7 @@ $('origins').addEventListener('click', () => sources.showModal());
 /** Unter diesem Anteil der Auflösung wird das Bild sichtbar unscharf */
 const LEAN_AT = 0.75;
 
+const splash = new Splash([$('menu'), $('credit')], () => go.focus());
 let playing = false;
 let pause = () => {};
 
@@ -357,6 +359,8 @@ async function start() {
     const ms = now - last;
     last = now;
     const dt = Math.min(0.05, ms / 1000);
+    // vor dem Zeichnen: eine neue Auflösung leert das Bild
+    if (document.visibilityState === 'visible') adapt(ms);
     if (playing) {
       journey.update(dt, controls);
       rescue.update(dt, cam);
@@ -390,7 +394,6 @@ async function start() {
         $('dir').textContent = COMPASS[((Math.round((journey.onFoot ? walker.camYaw : flight.yaw) / (Math.PI / 4)) % 8) + 8) % 8];
       }
     }
-    if (document.visibilityState === 'visible') adapt(ms);
   };
 
   const play = () => {
@@ -464,10 +467,10 @@ async function start() {
   volume.addEventListener('input', () => { sound.volume = +volume.value / 100; });
   volume.addEventListener('change', () => { store('uri-lautstaerke', volume.value); sound.sample(); });
   menu.ready();
-  go.focus();
+  if (!splash.open) go.focus();
   addEventListener('blur', () => pause());
   addEventListener('keydown', (e) => {
-    if (sources.open || starting) return;
+    if (splash.open || sources.open || starting) return;
     if (e.code === 'Escape' && photo.on && playing) return photo.toggle(false);
     if (e.code === 'Escape') return playing ? pause() : menu.running ? play() : undefined;
     if (e.code === 'KeyB' && !e.repeat) return openMenu('tierbuch');
