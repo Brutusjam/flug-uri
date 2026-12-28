@@ -3,6 +3,7 @@ import { Figure, figureMaterial, HIKERS } from './figure';
 import type { Flight } from './flight';
 import type { Journey } from './journey';
 import { random, TriangleSoup, type V3 } from './mesh';
+import type { Zone } from './radar';
 import type { Sound } from './sound';
 import type { Weather } from './weather';
 import type { World } from './world';
@@ -193,6 +194,14 @@ void main() { float r = length(vP); if (r > 1.) discard; float halo = pow(1. - r
     }
     if (this.state !== 'lead') return null;
     return this.joined ? { at: this.pin.copy(site.goal).setY(site.goal.y + 3.4), text: 'Über dem Nebel' } : { at: this.pin.copy(this.hikers[0].position).setY(this.hikers[0].position.y + 2.5), text: 'Gruppe' };
+  }
+  /** Auf dem Radar: ein Suchkreis, nach dem Fund das Ziel */
+  get zone(): Zone | null {
+    const { site, state } = this;
+    if (!site || (state !== 'search' && state !== 'lead')) return null;
+    if (state === 'search') return { x: (site.at.x + site.spot.x) / 2, z: (site.at.z + site.spot.z) / 2, r: Math.hypot(site.at.x - site.spot.x, site.at.z - site.spot.z) / 2 + 60 };
+    const p = this.joined ? site.goal : this.hikers[0].position;
+    return { x: p.x, z: p.z, r: 0 };
   }
   get offer(): [string, string] {
     if (!this.active) return ['', ''];

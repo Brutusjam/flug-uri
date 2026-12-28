@@ -35,6 +35,8 @@ body.photo #tags { visibility: hidden; }
 .count .mark { margin: 0; }
 .dial { position: fixed; left: 24px; bottom: 18px; display: flex; gap: 20px; font-size: 18px; text-shadow: var(--glow); font-variant-numeric: tabular-nums lining-nums; }
 .dial b { font-weight: 800; }
+#radar { inset: auto auto 50px 18px; width: min(200px, 28vh); height: auto; aspect-ratio: 1; pointer-events: none; filter: drop-shadow(0 2px 6px rgba(18, 46, 56, 0.45)); }
+body.photo #radar, body.no-radar #radar { visibility: hidden; }
 #dir { min-width: 5.6em; }
 #keys { position: fixed; left: 50%; bottom: 14px; translate: -50% 0; margin: 0; padding: 7px 18px; display: flex; flex-wrap: wrap; gap: 4px 20px; width: max-content; max-width: 94vw; background: var(--deep); border-radius: 8px; transition: opacity 1s; }
 #keys.gone { opacity: 0; }
@@ -180,7 +182,7 @@ dialog a { color: #0d5f74; }
 .more-shots button { padding: 0; width: 60px; background: none; border-radius: 4px; overflow: hidden; }
 .more-shots img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
 dialog form button { padding: 7px 20px; border: 0; border-radius: 6px; background: var(--ink); color: var(--paper); }
-@media (max-width: 1560px) { #keys { bottom: 52px; } #act { bottom: 112px; } }
+@media (max-width: 1560px) { #radar { bottom: 100px; } #keys { bottom: 52px; } #act { bottom: 112px; } }
 @media (max-width: 760px) { #brand { --big: min(88px, 15vw) !important; } #menu { grid-template: auto auto 1fr auto / 1fr; padding: 16px; gap: 12px; background: rgba(18, 46, 56, 0.94); } #nav { flex-flow: row wrap; } #nav button { padding: 5px 10px; font-size: 17px; } #menu .start { grid-column: 1; } .tasks { grid-template-columns: 1fr; } }
 @media (max-height: 800px) { #menu { padding-block: 18px 16px; gap: 12px 30px; } #brand { --big: 88px; } #pane h2 { font-size: 27px; } #pane section { gap: 10px; } #nav button { padding: 7px 14px; } dl { gap: 4px; } }
 @media (min-width: 1700px) and (min-height: 950px) { #menu { zoom: 1.25; } }

@@ -12,6 +12,7 @@
 
     <div id="hud" hidden>
       <div class="count"><i class="mark got"></i><span id="count"></span></div>
+      <canvas id="radar" role="img" aria-label="Radar: Umgebung und Richtung zum Ziel"></canvas>
       <div class="dial">
         <span id="dir"></span>
         <span><b id="alt"></b> m ü. M.</span>
@@ -130,6 +131,8 @@
           <p>«Automatisch» passt das Bild deinem Computer an. Ruckelt es, wähle «Sparsam».</p>
           <h3>Beschriftung</h3>
           <label class="check"><input id="names" type="checkbox" checked /> Namen von Bergen, Tälern und Orten anzeigen</label>
+          <h3>Radar</h3>
+          <label class="check"><input id="radar-on" type="checkbox" checked /> Kleine Karte unten links anzeigen</label>
           <button id="origins" class="second" type="button">Quellen der Daten</button>
         </section>
       </div>

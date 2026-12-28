@@ -12,33 +12,47 @@ export class Chart {
   private ground?: HTMLCanvasElement;
   constructor(private readonly world: World, private readonly labels: Labels, private readonly canvas: HTMLCanvasElement) {}
 
-  /** Gelände von oben, wird nur einmal gemalt */
-  private paint() {
+  /** Das ganze Gebiet, wird nur einmal gemalt */
+  get base() {
     const { near } = this.world, { x0, z0 } = near.meta;
-    const w = Math.floor((near.x1 - x0) / SCALE), h = Math.floor((near.z1 - z0) / SCALE);
+    return (this.ground ??= this.tile(x0, z0, Math.floor((near.x1 - x0) / SCALE), Math.floor((near.z1 - z0) / SCALE), SCALE));
+  }
+
+  /** Malt ein Stück Gelände von oben; `scale`: Meter je Bildpunkt, `simple`: helle, einfache Farben fürs Radar */
+  tile(x0: number, z0: number, w: number, h: number, scale: number, simple = false) {
+    const { near } = this.world;
     const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d')!, img = g.createImageData(w, h);
     for (let j = 0; j < h; j++)
       for (let i = 0; i < w; i++) {
-        const x = x0 + (i + 0.5) * SCALE, z = z0 + (j + 0.5) * SCALE, y = near.height(x, z), [wood, , road, water] = near.cover(x, z);
-        const dx = (near.height(x + SCALE, z) - near.height(x - SCALE, z)) / (2 * SCALE), dz = (near.height(x, z + SCALE) - near.height(x, z - SCALE)) / (2 * SCALE);
+        const x = x0 + (i + 0.5) * scale, z = z0 + (j + 0.5) * scale, y = near.height(x, z), [wood, , road, water] = near.cover(x, z);
+        const dx = (near.height(x + scale, z) - near.height(x - scale, z)) / (2 * scale), dz = (near.height(x, z + scale) - near.height(x, z - scale)) / (2 * scale);
         let p: C = mix([146, 186, 92], [190, 190, 108], (y - 900) / 1000);
         p = mix(p, [168, 160, 144], Math.max((Math.hypot(dx, dz) - 0.75) * 2, (y - 2150) / 350));
         p = mix(p, [240, 244, 245], (y - 2600) / 200);
         p = mix(p, [74, 128, 70], (wood / 255) * 0.9);
         p = mix(p, [240, 226, 178], (road / 255) * 0.9);
-        const light = Math.max(0.55, Math.min(1.28, 1 + (dx * 0.8 + dz * 0.45) * 0.5));
-        p = water > 110 ? [84, 164, 184] : (p.map((v) => v * light) as C);
+        if (simple) {
+          const steep = Math.hypot(dx, dz);
+          p = mix([182, 214, 128], [116, 165, 96], (steep - 0.12) * 1.8);
+          p = mix(p, [92, 148, 88], (wood / 255) * 0.75);
+          p = mix(p, [158, 164, 158], Math.max((steep - 0.95) * 2, (y - 2050) / 300));
+          p = mix(p, [246, 231, 190], (road / 255) * 0.85);
+        }
+        const light = simple ? Math.max(0.86, Math.min(1.1, 1 + (dx * 0.8 + dz * 0.45) * 0.16)) : Math.max(0.55, Math.min(1.28, 1 + (dx * 0.8 + dz * 0.45) * 0.5));
+        p = water > 110 ? (simple ? [82, 170, 178] : [84, 164, 184]) : (p.map((v) => v * light) as C);
         img.data.set([...p, 255], (j * w + i) * 4);
       }
     g.putImageData(img, 0, 0);
     g.fillStyle = '#b4553c';
     const H = this.world.houses;
-    for (let i = 0; i < H.length; i += 7) g.fillRect((H[i] - x0) / SCALE, (H[i + 1] - z0) / SCALE, 1.1, 1.1);
+    const size = Math.max(1.1, 11 / scale);
+    // auf dem Radar im Flug stehen Häuschen für ganze Dörfer
+    if (!simple || scale < 10) for (let i = 0; i < H.length; i += 7) g.fillRect((H[i] - x0) / scale - (size - 1.1) / 2, (H[i + 1] - z0) / scale - (size - 1.1) / 2, size, size);
     return c;
   }
 
   draw(me: { x: number; z: number; yaw: number }, mark: Mark | null) {
-    const base = (this.ground ??= this.paint()), { canvas, world } = this, { x0, z0 } = world.near.meta;
+    const { base } = this, { canvas, world } = this, { x0, z0 } = world.near.meta;
     canvas.width = base.width * SHARP;
     canvas.height = base.height * SHARP;
     const g = canvas.getContext('2d')!, k = SHARP / SCALE;

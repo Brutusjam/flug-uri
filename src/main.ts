@@ -13,6 +13,7 @@ import { Journey } from './journey';
 import { Labels } from './labels';
 import { Photo } from './photo';
 import { Lost } from './lost';
+import { Radar } from './radar';
 import { Rescue } from './rescue';
 import { Rider } from './rider';
 import { shared } from './shaders';
@@ -161,6 +162,13 @@ async function start() {
     if (!busy) nextToast();
   }, (x, z) => houses.top(x, z));
   showCount();
+
+  const chart = new Chart(world, labels, $<HTMLCanvasElement>('chart'));
+  const radar = new Radar(world, chart, $<HTMLCanvasElement>('radar')), radarOn = $<HTMLInputElement>('radar-on');
+  const showRadar = () => { radar.on = radarOn.checked; document.body.classList.toggle('no-radar', !radar.on); };
+  radarOn.checked = read('uri-radar') !== 'aus';
+  radarOn.addEventListener('change', () => { store('uri-radar', radarOn.checked ? 'an' : 'aus'); showRadar(); });
+  showRadar();
 
   // ---------- Kamera
   const eyeYaw = { v: flight.yaw, p: 0 };
@@ -341,7 +349,9 @@ async function start() {
     // ganz nah genügen die Rauten über den Tieren
     if (now === wild && !out && wild.heads.length && target.at.distanceTo(hero) < 60) return void (pin.className = '');
     x = Math.max(-0.88, Math.min(0.88, x));
-    y = Math.max(-0.6, Math.min(0.55, y));
+    // links unten liegt das Radar
+    const floor = x < -0.55 && radar.on ? Math.max(-0.6, (2 * (Math.min(200, innerHeight * 0.28) + 145)) / innerHeight - 1) : -0.6;
+    y = Math.max(floor, Math.min(0.55, y));
     const side = out && Math.abs(x) >= 0.88;
     put(pinText, target.call ? target.text : `${target.text}, ${Math.round(target.at.distanceTo(hero) / 10) * 10} m`);
     pin.className = `on${side ? (x < 0 ? ' left' : ' right') : out && y > 0 ? ' up' : ''}`;
@@ -386,6 +396,7 @@ async function start() {
       const own = quest().offer;
       const [k, t] = photo.on ? ['Leertaste', 'Auslösen'] : own[1] ? own : journey.offer;
       showTask();
+      if (radar.on && !photo.on) radar.draw(dt, { x: hero.x, z: hero.z, view: journey.onFoot ? walker.camYaw : eyeYaw.v, body: journey.onFoot ? walker.yaw : flight.yaw }, journey.onFoot, quest().zone);
       const text = k + t;
       if (text !== offered) {
         offered = text;
@@ -442,7 +453,6 @@ async function start() {
     if (menu.running?.task === 'nebel') return lost.title || (lost.state === 'gone' ? '' : 'Die Gruppe ist in Sicherheit.');
     return '';
   };
-  const chart = new Chart(world, labels, $<HTMLCanvasElement>('chart'));
   menu.onPage = (page) => {
     if (page === 'tierbuch') photo.fill($('pages'));
     if (page !== 'karte') return;
@@ -500,7 +510,7 @@ async function start() {
     if (e.code === 'KeyM') journey.say(sound.toggle() ? 'Ton ein' : 'Ton aus');
     if (e.code === 'KeyR') again();
   });
-  if (import.meta.env.DEV) Object.assign(window, { uri: { menu, lost, beacon, chart, begin, weather, bolt, wild, photo, rescue, sound, journey, walker, houses, trees, get girl() { return rider.figure; }, grass, setLean, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
+  if (import.meta.env.DEV) Object.assign(window, { uri: { radar, menu, lost, beacon, chart, begin, weather, bolt, wild, photo, rescue, sound, journey, walker, houses, trees, get girl() { return rider.figure; }, grass, setLean, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 

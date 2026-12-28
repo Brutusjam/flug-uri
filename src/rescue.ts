@@ -4,6 +4,7 @@ import { CHILD, Figure, PARENT, figureMaterial } from './figure';
 import type { Flight } from './flight';
 import type { Journey } from './journey';
 import { TriangleSoup, type V3 } from './mesh';
+import type { Zone } from './radar';
 import type { Sound } from './sound';
 import type { Walker } from './walk';
 import type { World } from './world';
@@ -213,6 +214,11 @@ export class Rescue extends THREE.Group {
   }
   get left() {
     return this.state === 'swim' || this.state === 'carry' ? Math.max(0, TIME - this.used) : null;
+  }
+  /** Auf dem Radar: genauer Punkt */
+  get zone(): Zone | null {
+    const p = this.state === 'swim' ? this.spot : this.state === 'carry' ? this.family : null;
+    return p && { x: p.x, z: p.z, r: 0 };
   }
   get target(): { at: THREE.Vector3; text: string } | null {
     if (this.state === 'swim') return { at: this.pin.copy(this.spot).setY(this.spot.y + 2.5), text: 'Kind' };

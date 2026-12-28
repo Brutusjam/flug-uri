@@ -50,6 +50,10 @@ Der Browser merkt sich Figur, Wetter und Einstellungen.
 
 Gelandet wird überall, wo es flach genug ist: nicht an steilen Hängen, im Wasser, im dichten Wald oder auf Dächern. Beim Wandern kreist der Adler am Himmel und landet auf den Pfiff beim nächsten flachen Platz.
 
+## Radar
+
+Unten links zeigt eine kleine runde Karte die Umgebung. Oben ist immer die Blickrichtung, «N» am Rand zeigt nach Norden. Das Kind im See und die Familie erscheinen als genauer Punkt. Tiere und verirrte Wanderer erscheinen nur als Suchkreis. Liegt das Ziel weiter weg, weist ein goldenes Dreieck am Rand die Richtung. In den Einstellungen lässt sich das Radar ausschalten.
+
 ## Aufgaben
 
 **Frei erkunden:** Fliegen und wandern ohne Auftrag. Die Tiere leben trotzdem in den Bergen.
@@ -91,6 +95,7 @@ Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `h
 | `src/rescue.ts`, `src/sound.ts` | Challenge «Kind im Urnersee», Geräusche |
 | `src/lost.ts` | Aufgabe «Wanderer im Nebel» |
 | `src/grass.ts`, `src/detail.ts` | Gras und scharfe Wege in der Nähe |
+| `src/map.ts`, `src/radar.ts` | Karte im Menü und Radar im Spiel |
 | `src/labels.ts` | Beschriftung und Entdecken |
 
 ## Quellen
