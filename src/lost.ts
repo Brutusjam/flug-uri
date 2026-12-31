@@ -156,7 +156,7 @@ void main() { float r = length(vP); if (r > 1.) discard; float halo = pow(1. - r
       for (let k = 1; k < 12; k++) if (world.near.cover(a.x + ((b.x - a.x) * k) / 12, a.z + ((b.z - a.z) * k) / 12)[3] > 100) return false;
       return true;
     };
-    const all = world.places.filter((q) => q.find && q.k !== 'see' && q.k !== 'gletscher').map((q) => {
+    const all = world.places.filter((q) => q.find && q.k !== 'see').map((q) => {
       const p = this.route.reduce((a, b) => (Math.hypot(a.x - q.x, a.z - q.z) < Math.hypot(b.x - q.x, b.z - q.z) ? a : b));
       return { q, p, d: Math.hypot(p.x - q.x, p.z - q.z) + Math.abs(p.y - q.y) };
     }).sort((a, b) => a.d - b.d);

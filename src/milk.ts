@@ -136,6 +136,8 @@ export class Milk extends THREE.Group {
   /** «Alp Spilau», aber «Unteralp» */
   get label() { return /alp$|^alpe /i.test(this.alpName) ? this.alpName : `Alp ${this.alpName}`; }
   get alpName() { return this.alp ? this.alp.spot[0] : ''; }
+  /** Name, den man noch selbst suchen muss */
+  get secret() { return this.state === 'find' && !this.seen ? this.alpName : ''; }
   get town() { return this.goal ? this.goal.spot[0] : ''; }
 
   get title() {

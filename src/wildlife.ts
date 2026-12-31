@@ -203,7 +203,7 @@ export class Wildlife extends THREE.Group {
   /** Ein bekannter Ort in der Umgebung, nicht gleich bei den Tieren */
   private somewhere(h: Herd): { text: string; x: number; z: number } {
     const named = ({ n, x, z }: { n: string; x: number; z: number }) => ({ text: `in der Gegend ${n}`, x, z });
-    const all = this.world.places.filter((p) => p.find && p.k !== 'see' && p.k !== 'gletscher').map((p) => ({ p, d: Math.hypot(p.x - h.at.x, p.z - h.at.z) })).sort((a, b) => a.d - b.d);
+    const all = this.world.places.filter((p) => p.find && p.k !== 'see').map((p) => ({ p, d: Math.hypot(p.x - h.at.x, p.z - h.at.z) })).sort((a, b) => a.d - b.d);
     const fits = all.filter(({ d }) => d > 450 && d < REGION - 150);
     // lieber ein Name auf ähnlicher Höhe als ein Dorf tief im Tal
     const level = fits.filter(({ p }) => Math.abs(p.y - h.at.y) < 550);

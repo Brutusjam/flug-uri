@@ -25,13 +25,14 @@ const TILES = 'https://vectortiles.geo.admin.ch/tiles/ch.swisstopo.base.vt/v1.0.
 // Rahmen des Spielgebiets, geteilt in Kacheln von 512 x 512 Zellen zu 5 m (LV95).
 // Fein gibt es nur Kacheln im Spielgebiet, der ganze Rahmen liegt zusätzlich auf 20 m vor.
 const CELLS = 512, PAD = 8, STEP = 5, SIDE = CELLS * STEP;
-const COLS = 11, ROWS = 22;
+const COLS = 18, ROWS = 22;
 const NEAR = { e0: 2672000, n0: 1207000 - ROWS * SIDE, e1: 2672000 + COLS * SIDE, n1: 1207000, step: STEP };
 const MID = { ...NEAR, step: 20 };
-const FAR = { e0: 2648000, n0: 1128000, e1: 2728000, n1: 1220000, step: 40 };
-// Erste Etappe: Urnersee und unteres Reusstal, ganz enthalten. Dazu der Kanton südlich davon.
+const FAR = { e0: 2648000, n0: 1128000, e1: 2748000, n1: 1220000, step: 40 };
+// Rund um Urnersee und unteres Reusstal gehören auch die Ufer der Nachbarkantone dazu, sonst gilt der Kanton Uri
+// samt einem Streifen jenseits der Grenze (`AROUND`), damit man die Grate überfliegen kann.
 const FIRST = { e0: 2684000, n0: 1179000, e1: 2698000, n1: 1207000 };
-const SOUTH = { e1: 2698000, n1: 1181500, around: 1000 };
+const AROUND = 1000;
 // Die Gotthardstrasse gehört zu Uri wie die Schöllenen, darum geht es über den Pass bis Airolo weiter
 const GOTTHARD = { e0: 2682400, n0: 1151200, e1: 2694000, n1: 1160500 };
 const within = (a, e, n) => e > a.e0 && e < a.e1 && n > a.n0 && n < a.n1;
@@ -417,32 +418,33 @@ function places(dir, inUri) {
     const y = kind === 'peak' ? p.h || p.z : p.z;
     out.push({ n: p.n.replace(/ UR$/, ''), k: kind, x: Math.round(p.e - ORIGIN.e), z: Math.round(ORIGIN.n - p.no), y: Math.round(y), see: Math.round(see), ...(find && (uri || p.o === 'Strassenpass') && region(p.e, p.no) > 300 ? { find: 1 } : {}) });
   };
+  // Angeschrieben werden nur die grösseren Berge, Gewässer und Dörfer, dazu Strassenpässe und Haupttäler.
+  // Die Alpen kommen in der App aus sites.json dazu.
   // Gipfel nach Eigenständigkeit: Abstand zum nächsten höheren benannten Gipfel
+  const FAMOUS = new Set(['Niderbauen Chulm', 'Gemsstock', 'Salbitschijen', 'Uri Rotstock']);
   const peaks = pkt.filter((p) => /^(Alpiner Gipfel|Hauptgipfel|Gipfel)$/.test(p.o));
+  const foreign = (p) => +/^(Piz|Pizzo|Six) /.test(p.n);
   for (const p of peaks) {
-    const top = p.h || p.z;
+    const top = p.h || p.z, near = inRegion(p);
+    // Trägt ein Gipfel zwei Namen, gilt der deutsche oder sonst der erste
+    if (peaks.some((q, i) => q !== p && Math.hypot(q.e - p.e, q.no - p.no) < 60 && (foreign(q) - foreign(p) || i - peaks.indexOf(p)) < 0)) continue;
     let iso = 20000;
-    for (const q of peaks) if (q !== p && (q.h || q.z) > top) iso = Math.min(iso, Math.hypot(q.e - p.e, q.no - p.no));
-    const near = inRegion(p);
-    if (!near && iso < 2200) continue;
-    add(p, 'peak', Math.min(26000, Math.max(1800, iso * (near ? 5 : 6))), iso > 700);
+    for (const q of peaks) if ((q.h || q.z) > top) iso = Math.min(iso, Math.hypot(q.e - p.e, q.no - p.no));
+    if (!(near && FAMOUS.has(p.n)) && (iso < (near ? 1500 : 3000) || top < 2100)) continue;
+    add(p, 'peak', Math.min(26000, Math.max(8000, iso * (near ? 5 : 6))), true);
   }
-  const POP = { "10'000 bis 49'999": 14000, "2'000 bis 9'999": 11000, "1'000 bis 1'999": 9000, '100 bis 999': 6500, '50 bis 99': 3000, '20 bis 49': 2200 };
-  // Die bekannten Passstrassen liegen auf der Kantonsgrenze und sollen trotzdem weit herum sichtbar und entdeckbar sein
+  const POP = { "10'000 bis 49'999": 14000, "2'000 bis 9'999": 11000, "1'000 bis 1'999": 9000, '100 bis 999': 6500 };
   for (const p of pkt) if (p.o === 'Strassenpass' && inRegion(p) && !/^(Passo|Pass|Col) /.test(p.n)) add(p, 'pass', 9000, true);
-  const german = (p) => +/^(Passo|Pass|Col|Bocchetta) /.test(p.n);
-  for (const p of pkt.sort((a, b) => german(a) - german(b))) {
-    if (p.o === 'Ort' && POP[p.pop] && inRegion(p)) add(p, 'ort', POP[p.pop], POP[p.pop] >= 6500);
-    if (p.o === 'Ort' && p.pop === '< 20' && inRegion(p)) add(p, 'weiler', 1300, false);
-    if (p.o === 'Pass' && inRegion(p)) add(p, 'pass', 3500, true);
-  }
-  // Die CSV nennt keine Talgrösse, darum sind die grösseren Täler hier von Hand gewählt
-  const MAIN_VALLEYS = new Set(['Erstfeldertal', 'Grosstal', 'Chlital', 'Riedertal', 'Gitschital', 'Gruontal', 'Brunnital', 'Choltal', 'Schächental', 'Meiental', 'Göschenertal', 'Voralp', 'Chelenalptal', 'Fellital', 'Unteralp', 'Witenwasseren', 'Gorneren', 'Val Tremola', 'Val Canaria']);
+  // Nur im Sommer ein Dorf, aber die grösste Alp der Schweiz: soll wie ein Dorf auffallen
+  const boden = pkt.find((p) => p.n === 'Urnerboden' && p.o === 'Ort');
+  if (boden) add(boden, 'ort', 9000, true);
+  for (const p of pkt) if (p.o === 'Ort' && POP[p.pop] && inRegion(p)) add(p, 'ort', POP[p.pop], true);
+  // Die CSV nennt keine Talgrösse, darum sind die Haupttäler hier von Hand gewählt
+  const MAIN_VALLEYS = new Set(['Schächental', 'Maderanertal', 'Isental', 'Erstfeldertal', 'Meiental', 'Göschenertal', 'Fellital', 'Unteralp', 'Val Tremola']);
   for (const p of ply) {
     if (!inRegion(p)) continue;
-    if (/^(Tal|Haupttal)$/.test(p.o)) add(p, 'tal', MAIN_VALLEYS.has(p.n) ? 7000 : 1800, MAIN_VALLEYS.has(p.n));
-    if (/^(See|Seeteil)$/.test(p.o)) add(p, 'see', p.o === 'Seeteil' ? 9000 : 3500, true);
-    if (p.o === 'Gletscher') add(p, 'gletscher', 5000, false);
+    if (p.o === 'Tal' && MAIN_VALLEYS.has(p.n)) add(p, 'tal', 7000, true);
+    if (/^(See|Seeteil)$/.test(p.o) && lake(p.e, p.no) > 30000) add(p, 'see', p.o === 'Seeteil' ? 9000 : 4500, true);
   }
   // Als Tal führt swissNAMES3D das Reusstal nicht, darum Name und Punkt von Hand
   add({ n: 'Reusstal', o: 'Tal', e: 2691300, no: 1191300, z: 450 }, 'tal', 12000, true);
@@ -452,6 +454,20 @@ function places(dir, inUri) {
   const ruetli = pkt.find((p) => p.n === 'Rütli' && Math.hypot(p.e - 2687815, p.no - 1202660) < 50);
   if (ruetli) add(ruetli, 'ort', 6500, true);
   return out;
+}
+
+/** Fläche des Sees an diesem Ort in Quadratmetern, gezählt bis 1 km im Umkreis */
+function lake(e, n) {
+  const R = 1000, area = { e0: e - R, n0: n - R, e1: e + R, n1: n + R }, px = 10, W = (2 * R) / px;
+  const near = v14.filter(({ id, cls, box: b }) => id === 'water' && cls !== 'pool' && cls !== 'river' && b[2] > area.e0 && b[0] < area.e1 && b[3] > area.n0 && b[1] < area.n1);
+  const img = paint(area, px, (fill) => near.forEach((f) => fill(f, '#0f0')));
+  const todo = [], seen = new Uint8Array(W * W);
+  const push = (i, j) => { const k = j * W + i; if (i >= 0 && j >= 0 && i < W && j < W && !seen[k] && img[k * 4 + 1] > 100) { seen[k] = 1; todo.push([i, j]); } };
+  // Der Namenspunkt liegt manchmal knapp neben dem Ufer
+  for (let b = -8; b <= 8; b++) for (let a = -8; a <= 8; a++) push(W / 2 + a, W / 2 + b);
+  let count = 0;
+  for (let c; (c = todo.pop()); count++) { push(c[0] + 1, c[1]); push(c[0] - 1, c[1]); push(c[0], c[1] + 1); push(c[0], c[1] - 1); }
+  return count * px * px;
 }
 
 async function unzip(url, name) {
@@ -474,21 +490,27 @@ function outline() {
   const at = (i, j) => [NEAR.e0 + (i + 0.5) * RASTER, NEAR.n1 - (j + 0.5) * RASTER];
   /** Abstand jeder Zelle zur nächsten Zelle mit dem anderen Wert */
   const signed = (inside) => {
-    const rim = [];
+    const rim = [[], []];
     for (let j = 0; j < RH; j++) for (let i = 0; i < RW; i++) {
       const v = inside[j * RW + i];
-      if ((i && inside[j * RW + i - 1] !== v) || (i < RW - 1 && inside[j * RW + i + 1] !== v) || (j && inside[(j - 1) * RW + i] !== v) || (j < RH - 1 && inside[(j + 1) * RW + i] !== v)) rim.push([i, j, v]);
+      if ((i && inside[j * RW + i - 1] !== v) || (i < RW - 1 && inside[j * RW + i + 1] !== v) || (j && inside[(j - 1) * RW + i] !== v) || (j < RH - 1 && inside[(j + 1) * RW + i] !== v)) rim[v].push(i, j);
     }
+    const edge = rim.map((r) => Int32Array.from(r));
     return Float32Array.from(inside, (v, k) => {
       const i = k % RW, j = (k / RW) | 0;
       let best = v ? Math.min(i + 1, j + 1, RW - i, RH - j) : Infinity;
-      for (const [a, b, w] of rim) if (w !== v) best = Math.min(best, Math.hypot(a - i, b - j));
+      best *= best;
+      for (let n = 0, r = edge[1 - v]; n < r.length; n += 2) {
+        const a = r[n] - i, b = r[n + 1] - j, d = a * a + b * b;
+        if (d < best) best = d;
+      }
+      best = Math.sqrt(best);
       return (v ? best - 0.5 : 0.5 - best) * RASTER;
     });
   };
   const cells = Array.from({ length: RW * RH }, (_, k) => at(k % RW, (k / RW) | 0));
   const uri = signed(cells.map(([e, n]) => +inUri(e, n)));
-  return signed(cells.map((c, k) => +(within(FIRST, ...c) || within(GOTTHARD, ...c) || (uri[k] > -SOUTH.around && c[0] < SOUTH.e1 && c[1] < SOUTH.n1))));
+  return signed(cells.map((c, k) => +(within(FIRST, ...c) || within(GOTTHARD, ...c) || uri[k] > -AROUND)));
 }
 const reach = outline();
 /** Abstand zum Rand des Spielgebiets in Metern, aussen negativ */

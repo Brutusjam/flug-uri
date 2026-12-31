@@ -1,11 +1,11 @@
 import type { Kind } from './animal';
 import { choices } from './store';
 
-export type Task = 'frei' | 'rettung' | 'tiere' | 'nebel' | 'milch';
+export type Task = 'frei' | 'rettung' | 'tiere' | 'nebel' | 'milch' | 'gipfel';
 export type Page = 'aufgaben' | 'figur' | 'wetter' | 'karte' | 'tierbuch' | 'tasten' | 'einstellungen';
 
-const START: Record<Task, string> = { frei: 'Losfliegen', rettung: 'Rettung starten', tiere: 'Tiere suchen', nebel: 'Suche starten', milch: 'Auftrag annehmen' };
-const AGAIN: Record<Task, string> = { frei: 'Zurück zum Start', rettung: 'Neu starten', tiere: 'Andere Gruppe suchen', nebel: 'Neue Suche', milch: 'Neuer Auftrag' };
+const START: Record<Task, string> = { frei: 'Losfliegen', rettung: 'Rettung starten', tiere: 'Tiere suchen', nebel: 'Suche starten', milch: 'Auftrag annehmen', gipfel: 'Rätsel lösen' };
+const AGAIN: Record<Task, string> = { frei: 'Zurück zum Start', rettung: 'Neu starten', tiere: 'Andere Gruppe suchen', nebel: 'Neue Suche', milch: 'Neuer Auftrag', gipfel: 'Neues Rätsel' };
 const HINT: Record<Kind | 'egal', string> = {
   egal: 'Zuerst kommen Tiere, die in deinem Tierbuch noch fehlen.',
   steinbock: 'Steinböcke leben weit oben an steilen Felsen, ab etwa 1750 m.',

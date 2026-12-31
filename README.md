@@ -4,7 +4,7 @@
 
 Eine Webapp, in der Ina oder Julian auf einem Steinadler über den Kanton Uri fliegt, landet, zu Fuss weiterwandert und Berge, Täler und Orte entdeckt. Gemalt wirkender Look, echtes Gelände und echte Namen von swisstopo.
 
-**Stand:** Etappe 1 mit Reiten und Wandern. Urnersee, Altdorf und unteres Reusstal bis Amsteg. Entdeckte Orte bleiben erhalten, bis die Seite neu geladen wird.
+**Stand:** der ganze Kanton Uri, vom Urnersee bis zu den Pässen und vom Isental bis zum Urnerboden, dazu der Gotthard bis Airolo. Entdeckte Orte bleiben erhalten, bis die Seite neu geladen wird. Angeschrieben sind nur die grösseren Berge, Alpen, Gewässer und Dörfer sowie die Strassenpässe und Haupttäler, zusammen 168 Orte.
 
 ## Starten
 
@@ -23,7 +23,7 @@ Zuerst erscheint das Startbild, mit «Bereit» geht es ins Menü. Das Bild liegt
 
 Beim Start und jederzeit mit `Esc` öffnet sich das Menü:
 
-- **Aufgaben:** «Frei erkunden», «Rettung im Urnersee», «Tierbeobachtung», «Wanderer im Nebel» oder «Milch von der Alp». Jede Aufgabe beginnt mit einer Suche.
+- **Aufgaben:** «Frei erkunden», «Rettung im Urnersee», «Tierbeobachtung», «Wanderer im Nebel», «Milch von der Alp» oder «Gipfel suchen». Jede Aufgabe beginnt mit einer Suche.
 - **Figur:** Ina oder Julian. Beide können dasselbe.
 - **Wetter:** Wetter und Tageszeit fest wählen oder von selbst wechseln lassen.
 - **Karte** (`K`): das Gebiet von oben, mit deinem Standort, den entdeckten Orten und dem Ziel der Aufgabe.
@@ -62,9 +62,11 @@ Unten links zeigt eine kleine runde Karte die Umgebung. Oben ist immer die Blick
 
 **Tierbeobachtung:** Wähle Steinböcke, Gämsen, Murmeltiere oder «Egal welche». Ein goldenes Licht steht über den Tieren, eine Marke zeigt Richtung und Entfernung und im Anflug einen Landeplatz. Am oberen Rand steht immer der nächste Schritt. In der Nähe schweben kleine Rauten über den Tieren. Schleiche mit `C` und fotografiere mit `F` und der Leertaste. Rennen, zu nahes Herangehen und ein tief fliegender Adler verscheuchen die Tiere. Die letzten vier Bilder je Tierart bleiben im Browser auf deinem Computer gespeichert.
 
-**Wanderer im Nebel:** Zwei Wanderer haben sich im Nebelmeer verirrt. Flieg zum goldenen Licht, lande im Nebel und such zu Fuss. Die Gruppe ruft und gibt sechs Lichtzeichen in der Minute, wie beim alpinen Notsignal. Mit `H` rufst du selbst, dann antwortet sie gleich. «Hallo!» im Bild zeigt die ungefähre Richtung, so geht es auch ohne Ton. Hast du die beiden gefunden, folgen sie dir hinauf bis über den Nebel. Du hast fünf Minuten Zeit. Reicht das nicht, übernimmt die Bergrettung. Es gibt 16 Orte im Gebiet.
+**Wanderer im Nebel:** Zwei Wanderer haben sich im Nebelmeer verirrt. Flieg zum goldenen Licht, lande im Nebel und such zu Fuss. Die Gruppe ruft und gibt sechs Lichtzeichen in der Minute, wie beim alpinen Notsignal. Mit `H` rufst du selbst, dann antwortet sie gleich. «Hallo!» im Bild zeigt die ungefähre Richtung, so geht es auch ohne Ton. Hast du die beiden gefunden, folgen sie dir hinauf bis über den Nebel. Du hast fünf Minuten Zeit. Reicht das nicht, übernimmt die Bergrettung. Die Orte sind über das ganze Gebiet verteilt.
 
-**Milch von der Alp:** Auf einer von 18 Alpen steht frische Milch bereit. Bekannt sind nur Name, Höhe und Gegend, `K` zeigt sie auf der Karte. Kuhglocken und Rauch führen dich zur Alpkäserei. Lande, nimm mit `H` die Milchkanne von der Rampe und flieg sie zur Käserei in Altdorf, Erstfeld, Andermatt oder Airolo. Die Zeit läuft erst, wenn du die Kanne hast. Reicht sie nicht, füllt man dir auf derselben Alp eine frische. Alpen, Hütten und Orte sind echt, die Käsereien darin sind für das Spiel erfunden.
+**Milch von der Alp:** Auf einer von 35 Alpen steht frische Milch bereit. Bekannt sind nur Name, Höhe und Gegend, `K` zeigt sie auf der Karte. Kuhglocken und Rauch führen dich zur Alpkäserei. Lande, nimm mit `H` die Milchkanne von der Rampe und flieg sie zur Käserei in Altdorf, Erstfeld, Andermatt oder Airolo. Die Zeit läuft erst, wenn du die Kanne hast. Reicht sie nicht, füllt man dir auf derselben Alp eine frische. Alpen, Hütten und Orte sind echt, die Käsereien darin sind für das Spiel erfunden.
+
+**Gipfel suchen:** Ein Berg stellt sich mit einem Rätsel vor. Überlege, welcher es ist, und flieg hin. Mit `H` gibt es Hinweise: zuerst Höhe und Richtung, dann ein Bild. Die Namen der Gipfel sind währenddessen verborgen, auch auf der Karte, und das Radar zeigt kein Ziel. Dörfer, Seen, Täler und Pässe bleiben angeschrieben. Fliegst du zu einem falschen Berg, erfährst du seinen Namen. Es gibt 18 Rätsel und keine Zeitgrenze.
 
 ## Wetter und Tageszeit
 
@@ -81,7 +83,7 @@ Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `h
 ## Entwicklung
 
 - `npm run dev` startet die Entwicklungsversion, `npm run build` prüft die Typen und baut nach `dist`.
-- `npm run data` erzeugt `public/data` neu aus den swisstopo-Daten und lädt dafür beim ersten Mal rund 500 MB. Das Gebiet steht oben in `scripts/build-data.mjs`.
+- `npm run data` erzeugt `public/data` neu aus den swisstopo-Daten und lädt dafür beim ersten Mal rund 2 GB. Das Gebiet steht oben in `scripts/build-data.mjs`.
 - `scripts/build-tell.mjs` wandelt Beats 3D-Modell des Telldenkmals in `public/data/tell.bin` um.
 
 | Datei | Aufgabe |
@@ -97,6 +99,7 @@ Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `h
 | `src/rescue.ts`, `src/sound.ts` | Challenge «Kind im Urnersee», Geräusche |
 | `src/lost.ts` | Aufgabe «Wanderer im Nebel» |
 | `src/milk.ts` | Aufgabe «Milch von der Alp» |
+| `src/summit.ts`, `src/riddles.ts` | Aufgabe «Gipfel suchen», Rätseltexte |
 | `src/dairy.ts` | Käsereien mit Leuten, Kühen, Rampe, Tafel und Rauch, dazu die Milchkanne |
 | `src/grass.ts`, `src/detail.ts` | Gras und scharfe Wege in der Nähe |
 | `src/map.ts`, `src/radar.ts` | Karte im Menü und Radar im Spiel |

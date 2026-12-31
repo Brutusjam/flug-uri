@@ -70,6 +70,11 @@ const ALPS: [string, number, number][] = [
   ['Waldnacht', -2344, 6971], ['Catrina', -1257, 6259], ['Chüeplangg', -3276, 10280], ['Riedstafel', 1158, 11110], ['Tritt', -5889, -5029], ['Rinderstafel', 871, 15274],
   ['Hundsalp', -8298, 17956], ['Guferalp', -11444, 17296], ['Göscheneralp', -7382, 27558], ['Obermatt', 3285, 22617], ['Oberchäseren', -8955, 37162], ['Steinstafel', -12115, 34917],
   ['Gigenstafel', -2023, 31443], ['Unteralp', 1308, 30602], ['Gurschenalp', -1100, 30635], ['Alpe di Rodont', -4265, 36849], ['Alpe di Fieud', -4150, 40700], ['Alpe di Sorescia', -1682, 38931],
+  // Schächental, Urnerboden, Maderanertal
+  ['Sittlisalp', 9527, 6495], ['Nideralp', 14420, 4567], ['Wannelen', 12976, 5038], ['Kinzig', 7402, -340], ['Obere Gisleralp', 8372, 306], ['Ruosalp', 16812, 78], ['Äsch', 15232, 3718], ['Vorfrutt', 19075, 2722],
+  ['Urnerboden', 21342, 816], ['Firnen', 19981, 906], ['Lidernen', 6758, -3215], ['Griesstal', 8518, 8078], ['Gnof', 12348, 11597], ['Stäfel', 11054, 12077], ['Oberalp', 9247, 16773], ['Etzli', 7526, 17733],
+  // Isental
+  ['Gossalp', -8874, 2847],
 ];
 /** Grössere Talorte mit Käserei */
 const TOWNS: [string, number, number][] = [['Altdorf', 1870, 2000], ['Erstfeld', 2468, 8756], ['Andermatt', -1439, 29500], ['Airolo', 346, 41407]];
