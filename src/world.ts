@@ -7,6 +7,10 @@ export interface Place { n: string; k: Kind; x: number; y: number; z: number; se
 
 /** Nachmittagssonne aus Westen */
 export const SUN = new THREE.Vector3(-0.8, 0.62, -0.12).normalize();
+/** Gegenrichtung für die Schatten am Morgen */
+const DAWN = new THREE.Vector3(0.93, 0, 0.3).normalize();
+/** Aktueller Sonnenstand: Höhe im Bogenmass, side 0 = Westen, 1 = Osten */
+export const LIGHT = { el: Math.asin(SUN.y), side: 0 };
 
 /** Höhenraster mit Gelände, Schatten und Bodenbedeckung. */
 export class Grid {
@@ -77,7 +81,17 @@ export class Grid {
     const { w, h, step, x0, z0 } = this.meta;
     const i = Math.max(0, Math.min(w - 1, ((x - x0) / step) | 0));
     const j = Math.max(0, Math.min(h - 1, ((z - z0) / step) | 0));
-    return this.shade[(j * w + i) * 4 + 2] / 255;
+    const k = (j * w + i) * 4, high = ((this.shade[k + 2] * (1 - LIGHT.side) + this.shade[k + 3] * LIGHT.side) / 255) * (Math.PI / 2);
+    return Math.max(0, Math.min(1, (LIGHT.el - high + 0.013) / 0.04));
+  }
+
+  /** Höhe des Horizonts im Westen und im Osten, je 0 bis 1 für 0 bis 90 Grad */
+  horizon(x: number, z: number): [number, number] {
+    const { w, h, step, x0, z0 } = this.meta;
+    const i = Math.max(0, Math.min(w - 1, ((x - x0) / step) | 0));
+    const j = Math.max(0, Math.min(h - 1, ((z - z0) / step) | 0));
+    const k = (j * w + i) * 4;
+    return [this.shade[k + 2] / 255, this.shade[k + 3] / 255];
   }
 
   /** Bodenbedeckung 0 bis 255: Wald, Wasser samt Bächen, Strasse, tiefes Wasser */
@@ -151,10 +165,10 @@ export async function loadWorld(progress: (done: number) => void): Promise<World
   if (!r.ok) throw new Error('world.json fehlt');
   const info = (await r.json()) as { near: GridMeta; far: GridMeta; places: Place[] };
   progress(++done / 6);
-  const sun = SUN.toArray() as [number, number, number];
+  const sides: [number, number][] = [SUN, DAWN].map((v) => [v.x / Math.hypot(v.x, v.z), v.z / Math.hypot(v.x, v.z)]);
   const [near, far, nm, fm, nw, houses, ways, monument] = await Promise.all([
-    step(runWorker({ meta: info.near, url: url('near.bin'), sun })),
-    step(runWorker({ meta: info.far, url: url('far.bin'), sun })),
+    step(runWorker({ meta: info.near, url: url('near.bin'), sides })),
+    step(runWorker({ meta: info.far, url: url('far.bin'), sides })),
     step(loadBitmap('near-mask.png')),
     loadBitmap('far-mask.png'),
     loadBitmap('near-water.png'),

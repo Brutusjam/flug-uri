@@ -17,6 +17,8 @@ import { Terrain } from './terrain';
 import { Trees } from './trees';
 import { Walker } from './walk';
 import { Landmarks } from './landmarks';
+import { Bolt, Downfall } from './downfall';
+import { Weather } from './weather';
 import { Wildlife } from './wildlife';
 import { loadWorld } from './world';
 
@@ -50,7 +52,8 @@ async function start() {
   const rider = new Rider(renderer, $('rider'));
   const grass = new Grass(world);
   const detail = new DetailMap(world);
-  scene.add(createSky(), terrain, trees, houses, grass, eagle, new Landmarks(world));
+  const landmarks = new Landmarks(world);
+  scene.add(createSky(), terrain, trees, houses, grass, eagle, landmarks);
 
   const cam = new THREE.PerspectiveCamera(52, 1, 2, 70000);
   const flight = new Flight(world, (x, z) => houses.top(x, z, 4));
@@ -59,6 +62,9 @@ async function start() {
   const journey = new Journey(world, flight, walker, houses, trees, sound);
   const rescue = new Rescue(world, journey, flight, walker, eagle, sound);
   const wild = new Wildlife(world, journey, flight, walker, sound);
+  const weather = new Weather(sound, $<HTMLSelectElement>('weather'), $<HTMLSelectElement>('daytime'));
+  const downfall = new Downfall(), bolt = new Bolt();
+  scene.add(downfall, bolt);
   const photo = new Photo(world, wild, sound);
   photo.say = (t) => journey.say(t);
   scene.add(rescue, wild);
@@ -123,6 +129,7 @@ async function start() {
     queue.push(t);
     if (!busy) nextToast();
   };
+  weather.onBolt = (far) => bolt.strike(cam.position, cam.getWorldDirection(new THREE.Vector3()), far, (x, z) => world.height(x, z));
   const labels = new Labels($('tags'), world, (kind, name, detail) => {
     showCount();
     queue.push([`${kind} entdeckt`, name, detail]);
@@ -219,6 +226,10 @@ async function start() {
   const draw = (dt: number, budget: number) => {
     clock += dt;
     shared.uT.value = clock;
+    weather.update(dt, playing, cam.position.y);
+    landmarks.update();
+    downfall.amount = weather.air.rain;
+    bolt.animate(dt);
     eagle.position.copy(flight.pos);
     eagle.rotation.set(flight.pitch * 0.9 + 0.05 + journey.perch * 0.14, -flight.yaw, -flight.bank);
     eagle.animate(dt, flight.flapping, flight.diving, journey.perch);
@@ -333,6 +344,7 @@ async function start() {
     }
     draw(playing ? dt : dt * 0.6, 2);
     if (playing) {
+      weather.listen(cam.position.y, journey.riding);
       labels.update(dt, cam, hero, innerWidth, innerHeight, toast.classList.contains('on'), !!rescue.title || !!wild.title);
       const note = journey.note || (flight.atEdge && journey.riding ? EDGE_NOTE : '') || rescue.note || (rescue.title ? '' : wild.note);
       if (note) hint.textContent = note;
@@ -400,7 +412,7 @@ async function start() {
   $('animals').addEventListener('click', openBook);
   addEventListener('blur', () => pause());
   addEventListener('keydown', (e) => {
-    if (sources.open || book.open) return;
+    if (sources.open || book.open || (e.target instanceof HTMLSelectElement && !playing)) return;
     if (e.code === 'Escape' && photo.on && playing) return photo.toggle(false);
     if (e.code === 'Escape') playing ? pause() : play();
     if (e.code === 'KeyB' && !e.repeat) return openBook();
@@ -416,7 +428,7 @@ async function start() {
     if (e.code === 'KeyM') journey.say(sound.toggle() ? 'Ton ein' : 'Ton aus');
     if (e.code === 'KeyR') { journey.reset(); rescue.reset(); follow(0, true); }
   });
-  if (import.meta.env.DEV) Object.assign(window, { uri: { wild, photo, rescue, sound, journey, walker, houses, trees, get girl() { return rider.figure; }, grass, setLean, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
+  if (import.meta.env.DEV) Object.assign(window, { uri: { weather, bolt, wild, photo, rescue, sound, journey, walker, houses, trees, get girl() { return rider.figure; }, grass, setLean, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 

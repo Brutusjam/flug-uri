@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { SUN } from './world';
+import { LIGHT, SUN } from './world';
 
 /** Kachelbares Rauschen: R = mehrere Oktaven (16 Zellen), G = eine Oktave (64 Zellen), B = zweites Muster wie R */
 function noiseTexture() {
@@ -39,7 +39,27 @@ function noiseTexture() {
 
 /** Von allen Materialien geteilte Werte */
 export const shared = {
-  uSun: { value: SUN },
+  uSun: { value: SUN.clone() },
+  /** Höhe der Sonne im Bogenmass, 0 = Westen bis 1 = Osten */
+  uSunAt: { value: new THREE.Vector2(LIGHT.el, 0) },
+  /** Sonnen- und Schattenlicht als Anteil am Mittag */
+  uKey: { value: new THREE.Vector3(1, 1, 1) },
+  uAmb: { value: new THREE.Vector3(1, 1, 1) },
+  uSkyLow: { value: new THREE.Vector3() },
+  uSkyMid: { value: new THREE.Vector3() },
+  uSkyTop: { value: new THREE.Vector3() },
+  uSkySun: { value: new THREE.Vector3() },
+  uHazeHi: { value: new THREE.Vector3() },
+  uHazeLo: { value: new THREE.Vector3() },
+  uHazeSun: { value: new THREE.Vector3() },
+  uCloudA: { value: new THREE.Vector3() },
+  uCloudB: { value: new THREE.Vector3() },
+  /** Dunst, Dichte und Obergrenze des Talnebels, Wolkendecke */
+  uAir: { value: new THREE.Vector4(1, 0, 790, 0) },
+  /** Sterne, sichtbare Sonnenscheibe, Regenbogen, Föhn */
+  uSkyFx: { value: new THREE.Vector4(0, 1, 0, 0) },
+  /** Schneegrenze, Nässe, Wind, Licht in den Fenstern */
+  uGround: { value: new THREE.Vector4(3200, 0, 1, 0) },
   uCam: { value: new THREE.Vector3() },
   uT: { value: 0 },
   uNoise: { value: noiseTexture() as THREE.Texture },
@@ -54,7 +74,9 @@ export const shared = {
 };
 
 export const common = /* glsl */ `
-uniform vec3 uSun, uCam;
+uniform vec3 uSun, uCam, uKey, uAmb, uSkyLow, uSkyMid, uSkyTop, uSkySun, uHazeHi, uHazeLo, uHazeSun, uCloudA, uCloudB;
+uniform vec4 uAir, uSkyFx, uGround;
+uniform vec2 uSunAt;
 uniform float uT;
 uniform sampler2D uNoise;
 float fbm(vec2 p) { return texture2D(uNoise, p / 16.).r; }
@@ -63,9 +85,23 @@ float ns(vec2 p) { return texture2D(uNoise, p / 64.).g; }
 
 vec3 skyColor(vec3 d) {
   float y = max(d.y, 0.);
-  vec3 c = mix(vec3(.93, .95, .84), vec3(.60, .84, .90), smoothstep(0., .16, y));
-  c = mix(c, vec3(.22, .56, .84), smoothstep(.10, .62, y));
-  return c + vec3(1., .82, .45) * (pow(max(dot(d, uSun), 0.), 6.) * .22);
+  vec3 c = mix(uSkyLow, uSkyMid, smoothstep(0., .16, y));
+  c = mix(c, uSkyTop, smoothstep(.10, .62, y));
+  return c + uSkySun * pow(max(dot(d, uSun), 0.), 6.);
+}
+// 1 = in der Sonne, 0 = im Schatten der Berge; h ist die Höhe des Horizonts im Westen und Osten
+float sunlight(vec2 h) { return clamp((uSunAt.x - mix(h.x, h.y, uSunAt.y) * 1.5707963 + .013) / .04, 0., 1.); }
+// Talnebel: Schicht mit weicher Obergrenze, entlang des Blicks aufsummiert
+float layer(float y) { float k = (y - uAir.z) / 26.; return k > 12. ? 0. : k < -12. ? k * 26. : -26. * log(1. + exp(-k)); }
+vec3 fog(vec3 c, vec3 v, float d) {
+  float dy = abs(v.y) < .5 ? .5 : v.y;
+  float a = 1. - exp(-uAir.y * d * max((layer(uCam.y + dy) - layer(uCam.y)) / dy, 0.));
+  // Oberseite des Nebelmeers: sanfte Wogen
+  vec3 top = uCam + v * clamp((uAir.z - uCam.y) / dy, 0., 1.);
+  float w = fbm(top.xz * .0016 + uT * .0025) * .65 + fbmB(top.xz * .0052 - uT * .004) * .35;
+  float over = smoothstep(uAir.z - 40., uAir.z + 60., uCam.y);
+  vec3 f = mix(mix(uHazeLo, uCloudB, .55), mix(uCloudA, uCloudB, smoothstep(.40, .60, w)), over);
+  return mix(c, f, a * .985);
 }
 // Dunst: in der Tiefe dichter, gegen die Sonne wärmer
 vec3 haze(vec3 c, vec3 p) {
@@ -73,18 +109,19 @@ vec3 haze(vec3 c, vec3 p) {
   float d = length(v);
   float lo = exp(-max(p.y - 430., 0.) / 1700.);
   float x = d / 14000.;
-  float f = 1. - exp(-x * sqrt(sqrt(x)) * (.42 + .75 * lo));
-  vec3 hc = mix(vec3(.60, .80, .88), vec3(.86, .93, .88), lo * .75);
+  float f = 1. - exp(-x * sqrt(sqrt(x)) * (.42 + .75 * lo) * uAir.x);
+  vec3 hc = mix(uHazeHi, uHazeLo, lo * .75);
   float s = max(dot(normalize(v.xz), normalize(uSun.xz)), 0.);
-  hc += vec3(.16, .09, -.03) * s * s;
-  return mix(c, hc, clamp(f, 0., .94));
+  hc += uHazeSun * s * s;
+  c = mix(c, hc, clamp(f, 0., .94));
+  return uAir.y > 0. ? fog(c, v, d) : c;
 }
 // Zwei weiche Lichtstufen mit kühlem Schatten
 vec3 lit(vec3 a, float n, float s) {
   float k = smoothstep(-.02, .16, n) * s;
   float hi = smoothstep(.55, .72, n) * s;
-  vec3 shade = a * vec3(.44, .58, .78) + vec3(.012, .03, .055);
-  return mix(shade, a * vec3(1.13, 1.07, .88), k * .92) + a * vec3(.16, .13, .03) * hi;
+  vec3 shade = (a * vec3(.44, .58, .78) + vec3(.012, .03, .055)) * uAmb;
+  return mix(shade, a * vec3(1.13, 1.07, .88) * uKey, k * .92) + a * vec3(.16, .13, .03) * uKey * hi;
 }
 float cloudShadow(vec2 p) { return mix(.52, 1., smoothstep(.40, .50, 1. - fbmB((p + vec2(uT * 9., uT * 4.)) * .00042 + vec2(3.7, 9.1)))); }
 vec3 finish(vec3 c) {

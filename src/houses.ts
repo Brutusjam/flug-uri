@@ -75,7 +75,8 @@ void main() {
   vN.xz = r * vN.xz;
   vP = spot.xyz + q;
   vC = roof ? tint.rgb : color;
-  vS = vec2(tint.a, kind.y);
+  vS = vec2(sunlight(vec2(floor(tint.a / 256.), mod(tint.a, 256.)) / 255.), kind.y);
+  if (roof) vC = mix(vC, vec3(.93, .96, .98), smoothstep(uGround.x - 60., uGround.x + 140., spot.y) * .85);
   vK = vec2(kind.x, normal.z > .5 ? 0. : normal.z < -.5 ? 1. : normal.x > .5 ? 2. : 3.);
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
 }`,
@@ -85,6 +86,7 @@ varying vec4 vF;
 varying vec2 vS, vK;
 void main() {
   vec3 c = vC;
+  float glow = 0.;
   float near = smoothstep(520., 220., length(vP - uCam));
   if (near > 0. && vC.g > .5 || near > 0. && vF.w < 0.) {
     vec3 d = c;
@@ -111,14 +113,19 @@ void main() {
       float along = (fract(t) - .5) * cell;
       float floorNo = floor((high - .2) / 2.8);
       float v = high - .2 - floorNo * 2.8;
-      bool inner = !barn && t > 0. && t < count && floorNo * 2.8 + 2.6 < wall;
+      bool inner = !barn && floorNo > -.5 && t > 0. && t < count && floorNo * 2.8 + 2.6 < wall;
       bool door = floorNo < .5 && floor(t) == floor(count * .5) && vK.y == (farm ? 2. : 0.);
       if (inner && door) {
         if (abs(along) < .62 && v < 2.25) d = abs(along) < .50 && v < 2.12 ? vec3(.40, .26, .17) : vec3(.80, .76, .66);
       } else if (inner && v > .85 && v < 2.2) {
         float e = abs(along);
         vec3 shutter = vS.y < .3 ? vec3(.30, .47, .36) : vS.y < .6 ? vec3(.62, .25, .20) : vS.y < .8 ? vec3(.36, .27, .20) : vec3(.33, .45, .55);
-        if (e < .52) d = e > .44 || v < .94 || v > 2.11 || abs(along) < .035 || abs(v - 1.6) < .03 ? vec3(.96, .95, .90) : mix(vec3(.20, .30, .37), vec3(.52, .66, .72), smoothstep(-.3, .5, along + v - 1.6));
+        if (e < .52) {
+          bool bar = e > .44 || v < .94 || v > 2.11 || e < .035 || abs(v - 1.6) < .03;
+          d = bar ? vec3(.96, .95, .90) : mix(vec3(.20, .30, .37), vec3(.52, .66, .72), smoothstep(-.3, .5, along + v - 1.6));
+          // abends brennt in vielen Fenstern Licht
+          if (fract(sin(floor(t) * 12.9 + floorNo * 78.2 + vK.y * 37.7 + vS.y * 91.) * 437.5) < uGround.w * .6) glow = smoothstep(0., .3, uGround.w) * (bar ? .25 : .95) * smoothstep(0., .3, near);
+        }
         else if (e < .92 && cell > 2.) d = shutter * (.9 + .14 * step(.5, fract(v * 7.)));
         // Geranien
         if (e < .56 && v < 1.02 && fract(vS.y * 31.) > .4) d = mix(vec3(.25, .45, .22), vec3(.86, .22, .24), step(.55, ns(vec2(along * 40. + vF.x * 9., v * 40.))));
@@ -131,7 +138,13 @@ void main() {
     }
     c = mix(c, d, near);
   }
-  gl_FragColor = vec4(finish(haze(lit(c, dot(normalize(vN), uSun), vS.x * cloudShadow(vP.xz)), vP)), 1.);
+  // Aus der Ferne verschmelzen die Fenster zu warmen Lichtpunkten
+  if (near < 1. && uGround.w > .3 && vF.w > 0. && (vK.x < 1.5 || vK.x > 2.5) && vF.y > .5 && fract(vS.y * 17. + vK.y * .37) < .55) {
+    float pane = step(.30, fract((vF.y - .2) / 2.8)) * step(fract((vF.y - .2) / 2.8), .80) * step(abs(fract(vF.x / 4.) - .5), .17)
+      * step(fract(sin(floor(vF.x / 4.) * 12.9 + floor((vF.y - .2) / 2.8) * 78.2 + vK.y * 37.7 + vS.y * 91.) * 437.5), .38);
+    glow = max(glow, smoothstep(1., .7, near) * smoothstep(.3, 1., uGround.w) * mix(pane, .42, smoothstep(600., 1500., length(vP - uCam))));
+  }
+  gl_FragColor = vec4(finish(haze(mix(lit(c, dot(normalize(vN), uSun), vS.x * cloudShadow(vP.xz)), mix(vec3(1., .62, .20), vec3(1., .74, .36), near), glow), vP)), 1.);
 }`,
     });
     const groups = new Map<string, number[][]>();
@@ -176,7 +189,7 @@ void main() {
       for (const u of [-0.5, 0.5]) for (const v of [-0.5, 0.5]) low = Math.min(low, world.near.height(x + Math.cos(a) * u * w + Math.sin(a) * v * d, z - Math.sin(a) * u * w + Math.cos(a) * v * d));
       const base = Math.max(low, ground - 8) - 0.4;
       const cellar = ground - base;
-      const sun = world.near.sunlit(x, z);
+      const [west, east] = world.near.horizon(x, z), sun = Math.round(west * 255) * 256 + Math.round(east * 255);
       const big = w0 * d0 > 900 && !church;
       const n = near(x, z), seed = Math.abs((x * 0.137 + z * 0.291) % 1), area = w0 * d0;
       const kind = big ? HALL : church ? TOWN : area < 85 && n < 7 && h0 < 10 ? BARN : n < 8 && area < 330 ? FARM : TOWN;

@@ -168,7 +168,7 @@ export class HomeDetails extends THREE.Group {
   private tick = 0;
   private readonly mat = new THREE.ShaderMaterial({
     uniforms: shared,
-    vertexShader: `attribute vec3 color; attribute float sun; varying vec3 vP, vN, vC; varying float vS; void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = mat3(modelMatrix) * normal; vC = color; vS = sun; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    vertexShader: common + `attribute vec3 color; attribute float sun; varying vec3 vP, vN, vC; varying float vS; void main() { vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = mat3(modelMatrix) * normal; vC = color; vS = sunlight(vec2(floor(sun / 256.), mod(sun, 256.)) / 255.); gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: common + `varying vec3 vP, vN, vC; varying float vS; void main() { vec3 n = normalize(vN); gl_FragColor = vec4(finish(haze(lit(vC, dot(n, uSun), vS * cloudShadow(vP.xz)) * (.93 + .07 * n.y), vP)), 1.); }`,
   });
 

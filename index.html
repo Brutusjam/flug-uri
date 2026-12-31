@@ -30,11 +30,19 @@
     <main id="menu">
       <h1>Flug über Uri</h1>
       <p class="lead">Du reitest auf einem Steinadler. Flieg vom Urnersee über Altdorf ins untere Reusstal, lande, wo es flach ist, und geh zu Fuss weiter.</p>
+      <div class="choose">
       <fieldset id="rider">
         <legend>Wer reitet auf dem Adler?</legend>
         <label><input type="radio" name="rider" value="ina" /><canvas width="224" height="224" aria-hidden="true"></canvas><span>Ina</span></label>
         <label><input type="radio" name="rider" value="julian" /><canvas width="224" height="224" aria-hidden="true"></canvas><span>Julian</span></label>
       </fieldset>
+      <div class="mood">
+        <label for="weather">Wetter</label>
+        <select id="weather"></select>
+        <label for="daytime">Tageszeit</label>
+        <select id="daytime"></select>
+      </div>
+      </div>
       <div class="how">
         <dl>
           <dt>Auf dem Adler</dt>
@@ -74,7 +82,7 @@
     <dialog id="sources">
       <h2>Quellen</h2>
       <p>Gelände, Gewässer, Wald, Strassen, Wege, Gebäudestandorte, Kantonsgrenze und Namen: abgeleitet von Daten des <a href="https://www.swisstopo.admin.ch/de/nutzungsbedingungen-kostenlose-geodaten-und-geodienste" target="_blank" rel="noopener">Bundesamts für Landestopografie swisstopo</a> (swissALTI3D, swissALTIRegio, Basiskarte als Vektorkacheln, swissBOUNDARIES3D, swissNAMES3D). © swisstopo</p>
-      <p>Farben, Licht, Wolken, Bäume, Hausformen, Figuren und Tiere sind eigene Grafik.</p>
+      <p>Farben, Licht, Wetter, Wolken, Bäume, Hausformen, Figuren und Tiere sind eigene Grafik.</p>
       <h3>Höhenmodell swissALTIRegio</h3>
       <p class="small">Bundesamt für Landestopografie swisstopo; Tarquini S., I. Isola, M. Favalli, A. Battistini, G. Dotta (2023). TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1). Istituto Nazionale di Geofisica e Vulcanologia (INGV). https://doi.org/10.13127/tinitaly/1.1; DGM Österreich, geoland.at; DGM1, Bayerische Vermessungsverwaltung – www.geodaten.bayern.de; DGM 1 Baden-Württemberg: LGL, www.lgl-bw.de, dl-de/by-2-0; RGEAlti, Institut National de l’information géographique et forestière, données originales téléchargées sur https://geoservices.ign.fr/rgealti#telechargement5m, mise à jour du juillet 2023</p>
       <h3>Schrift und Technik</h3>

@@ -66,8 +66,8 @@ const material = () =>
     vertexShader: common + /* glsl */ `
 attribute vec3 color;
 attribute vec4 spot;  // x, y, z, Höhe
-attribute vec4 tint;  // Farbe, Sonne
-attribute vec2 form;  // Breite, Sichtweite
+attribute vec4 tint;  // Farbe, Horizont im Westen
+attribute vec3 form;  // Breite, Sichtweite, Horizont im Osten
 uniform float uReach;
 varying vec3 vP, vC;
 void main() {
@@ -79,13 +79,15 @@ void main() {
   vec3 q = position * vec3(wide, spot.w, wide) * s;
   q.xz = r * q.xz;
   // Wind in den Wipfeln
-  q.xz += position.y * position.y * spot.w * .012 * sin(uT * 1.6 + spot.x * .05 + spot.z * .03);
+  q.xz += position.y * position.y * spot.w * .012 * uGround.z * sin(uT * 1.6 + spot.x * .05 + spot.z * .03);
   vec3 n = normal;
   n.xz = r * n.xz;
   vP = spot.xyz + q;
   vec3 base = color.b < 0. ? abs(color) : color * tint.rgb;
-  vC = lit(base, dot(normalize(n), uSun), tint.a * cloudShadow(spot.xz));
-  vC += base * vec3(.26, .30, .16) * smoothstep(70., 15., d); // unter den Kronen nicht zu dunkel
+  // Neuschnee auf den Ästen
+  base = mix(base, vec3(.93, .96, .98), smoothstep(uGround.x - 60., uGround.x + 140., spot.y) * smoothstep(-.1, .7, n.y) * .85);
+  vC = lit(base, dot(normalize(n), uSun), sunlight(vec2(tint.a, form.z)) * cloudShadow(spot.xz));
+  vC += base * vec3(.26, .30, .16) * uAmb * smoothstep(70., 15., d); // unter den Kronen nicht zu dunkel
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
 }`,
     fragmentShader: common + `varying vec3 vP, vC; void main() { gl_FragColor = vec4(finish(haze(vC, vP)), 1.); }`,
@@ -118,7 +120,8 @@ export class Trees extends THREE.Group {
       const col = pal[(rnd() * pal.length) | 0].map((v) => (forest && !pine ? v * 0.8 : v));
       const h = pine ? 22 + rnd() * 13 : 13 + rnd() * 9;
       const w = h * (pine ? 1.05 : 1) * (0.9 + rnd() * 0.25);
-      lists[pine ? 0 : 1].push([x, y - 1, z, h, ...col, near.sunlit(x, z), w, Math.min(REACH, FULL / Math.max(rnd(), 0.02))]);
+      const [west, east] = near.horizon(x, z);
+      lists[pine ? 0 : 1].push([x, y - 1, z, h, ...col, west, w, Math.min(REACH, FULL / Math.max(rnd(), 0.02)), east]);
     };
     const step = 11.5;
     for (let a = 0; a < TILE; a += step)
@@ -145,17 +148,17 @@ export class Trees extends THREE.Group {
       const n = list.length;
       const spot = new Float32Array(n * 4);
       const tint = new Uint8Array(n * 4);
-      const form = new Float32Array(n * 2);
+      const form = new Float32Array(n * 3);
       list.forEach((t, k) => {
         spot.set(t.slice(0, 4), k * 4);
         tint.set(t.slice(4, 8).map((v) => Math.min(255, v * 255)), k * 4);
-        form.set(t.slice(8, 10), k * 2);
+        form.set(t.slice(8, 11), k * 3);
       });
       stems.push(spot);
       const extra = {
         spot: new THREE.InstancedBufferAttribute(spot, 4),
         tint: new THREE.InstancedBufferAttribute(tint, 4, true),
-        form: new THREE.InstancedBufferAttribute(form, 2),
+        form: new THREE.InstancedBufferAttribute(form, 3),
       };
       const meshes = SHAPES[kind].map((shape) => {
         const m = new THREE.Mesh(instanced(shape, extra), this.mat);
