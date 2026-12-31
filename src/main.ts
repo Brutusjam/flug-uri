@@ -8,6 +8,7 @@ import { Grass } from './grass';
 import { Houses } from './houses';
 import { Journey } from './journey';
 import { Labels } from './labels';
+import { Photo } from './photo';
 import { Rescue } from './rescue';
 import { shared } from './shaders';
 import { createSky } from './sky';
@@ -15,6 +16,7 @@ import { Sound } from './sound';
 import { Terrain } from './terrain';
 import { Trees } from './trees';
 import { Walker } from './walk';
+import { Wildlife } from './wildlife';
 import { loadWorld } from './world';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -25,6 +27,7 @@ const hud = $('hud');
 const toast = $('toast');
 const hint = $('hint');
 const sources = $<HTMLDialogElement>('sources');
+const book = $<HTMLDialogElement>('book');
 $('credit').addEventListener('click', () => { pause(); sources.showModal(); });
 
 let playing = false;
@@ -51,8 +54,12 @@ async function start() {
   const sound = new Sound();
   const journey = new Journey(world, flight, walker, houses, trees, sound);
   const rescue = new Rescue(world, journey, flight, walker, eagle, sound);
-  scene.add(rescue);
+  const wild = new Wildlife(world, journey, flight, walker, sound);
+  const photo = new Photo(world, wild, sound);
+  photo.say = (t) => journey.say(t);
+  scene.add(rescue, wild);
   const controls = new Controls(canvas);
+  controls.onWheel = (d) => { if (photo.on) photo.zoom(d); return photo.on; };
 
   // ---------- Auflösung passt sich der Rechenleistung an
   const top = Math.min(devicePixelRatio, 1.5);
@@ -97,7 +104,7 @@ async function start() {
     toast.classList.add('on');
     setTimeout(() => { toast.classList.remove('on'); setTimeout(nextToast, 550); }, queue.length > 1 ? 1300 : 2600);
   };
-  rescue.onDone = (...t) => {
+  photo.onShot = rescue.onDone = (...t) => {
     queue.push(t);
     if (!busy) nextToast();
   };
@@ -136,6 +143,15 @@ async function start() {
     airTurn.copy(cam.quaternion);
   };
   const footCamera = (e: (r: number) => number) => {
+    if (photo.on) {
+      // Blick durch die Kamera auf Augenhöhe
+      footY += (journey.feet.y - footY) * e(12);
+      const { camYaw, camPitch } = walker;
+      cam.position.set(journey.feet.x + Math.sin(camYaw) * 0.25, footY + (walker.sneak ? 1.12 : 1.38), journey.feet.z - Math.cos(camYaw) * 0.25);
+      footAt.copy(cam.position);
+      cam.lookAt(aim.set(Math.sin(camYaw) * Math.cos(camPitch), -Math.sin(camPitch), -Math.cos(camYaw) * Math.cos(camPitch)).add(cam.position));
+      return;
+    }
     // Höhe leicht geglättet, damit Stufen im Gelände nicht wackeln
     footY += (journey.feet.y - footY) * e(12);
     aim.set(journey.feet.x, footY + 1.3, journey.feet.z);
@@ -175,7 +191,7 @@ async function start() {
         cam.quaternion.slerpQuaternions(airTurn, cam.quaternion, m);
       }
     }
-    const fov = 52 + (1 - m) * Math.max(0, flight.speed - 100) * 0.09;
+    const fov = photo.on ? photo.fov : 52 + (1 - m) * Math.max(0, flight.speed - 100) * 0.09;
     const close = m > 0 ? 0.35 : 2;
     if (Math.abs(cam.fov - fov) > 0.05 || cam.near !== close) { cam.fov = fov; cam.near = close; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld();
@@ -203,7 +219,8 @@ async function start() {
       girl.rotation.set(0, -walker.yaw, 0);
     }
     girl.setLight(world.near.sunlit(journey.feet.x, journey.feet.z) * (journey.riding ? 0 : 1) + (journey.riding ? 1 : 0));
-    girl.animate(dt, { speed: journey.riding ? 0 : walker.speed, riding: journey.riding, airborne: journey.airborne, wind: journey.riding ? Math.min(1, flight.speed / 110) : 0 });
+    girl.visible = !photo.on;
+    girl.animate(dt, { crouch: journey.mode === 'foot' && walker.sneak ? 1 : 0, speed: journey.riding ? 0 : walker.speed, riding: journey.riding, airborne: journey.airborne, wind: journey.riding ? Math.min(1, flight.speed / 110) : 0 });
     rescue.animate(dt);
     follow(dt);
     shared.uCam.value.copy(cam.position);
@@ -216,10 +233,12 @@ async function start() {
     detail.update(hero.x, hero.z, above < 260);
     cam.getWorldDirection(fwd).setY(0).normalize();
     grass.update(aim.copy(hero).addScaledVector(fwd, 20), journey.riding ? null : journey.feet, above < 45);
+    grass.graze(wild.near && wild.distance < 400 ? wild.near.at : null);
     terrain.update(cam.position, frustum);
     houses.update(cam.position, frustum);
     const missing = trees.update(cam.position, frustum, budget);
     renderer.render(scene, cam);
+    photo.after(dt, canvas, cam);
     return missing;
   };
 
@@ -228,18 +247,31 @@ async function start() {
 
   let last = performance.now();
   let hudAt = 0;
-  let offered = '', footKeys = false, keysTimer = 0;
+  let offered = '',  keysTimer = 0;
   const act = $('act'), keys = $('keys');
   const EDGE_NOTE = 'Hier endet das Gebiet der ersten Etappe, der Adler kehrt um.';
-  const KEYS: Record<'air' | 'foot', [string[], string][]> = {
+  type Mode = 'air' | 'foot' | 'photo';
+  let keyMode: Mode = 'air';
+  const KEYS: Record<Mode, [string[], string][]> = {
     air: [[['A', 'D'], 'Kurve'], [['W', 'S'], 'steigen, sinken'], [['Leertaste'], 'Flügelschlag'], [['Umschalt'], 'Sturzflug'], [['E'], 'landen'], [['Esc'], 'Pause']],
-    foot: [[['W', 'A', 'S', 'D'], 'gehen'], [['Umschalt'], 'rennen'], [['Leertaste'], 'springen'], [['E'], 'Adler rufen'], [['Maus ziehen'], 'umschauen'], [['Esc'], 'Pause']],
+    foot: [[['W', 'A', 'S', 'D'], 'gehen'], [['Umschalt'], 'rennen'], [['Leertaste'], 'springen'], [['C'], 'schleichen'], [['F'], 'Kamera'], [['E'], 'Adler rufen'], [['Maus ziehen'], 'umschauen']],
+    photo: [[['Leertaste'], 'auslösen'], [['Mausrad'], 'zoomen'], [['Maus ziehen'], 'zielen'], [['W', 'A', 'S', 'D'], 'schleichen'], [['F'], 'Kamera weg']],
   };
   const task = $('task'), pin = $('pin'), pinText = pin.querySelector('span')!;
   const pinAt = new THREE.Vector3();
   const put = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
   const showTask = () => {
-    const { title, left, target } = rescue;
+    const busy = !!rescue.title || !!rescue.target;
+    const title = busy ? rescue.title : wild.title;
+    const { left } = rescue;
+    const target = photo.on ? null : busy ? rescue.target : wild.target;
+    const mood = busy ? null : wild.mood;
+    const bar = $('mood');
+    bar.hidden = mood === null;
+    if (mood !== null) {
+      (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${mood.toFixed(2)})`;
+      bar.classList.toggle('high', mood > 0.45);
+    }
     task.classList.toggle('on', !!title);
     task.classList.toggle('late', left !== null && left < 30);
     if (title) put($('goal'), title);
@@ -259,9 +291,9 @@ async function start() {
     pin.style.flexDirection = 'column-reverse';
     pin.style.transform = `translate(${((x + 1) / 2) * innerWidth}px, ${((1 - y) / 2) * innerHeight}px) translate(-50%, -100%)`;
   };
-  const showKeys = () => {
-    footKeys = journey.onFoot;
-    keys.replaceChildren(...KEYS[footKeys ? 'foot' : 'air'].map(([caps, what]) => {
+  const showKeys = (mode: Mode) => {
+    keyMode = mode;
+    keys.replaceChildren(...KEYS[mode].map(([caps, what]) => {
       const s = document.createElement('span');
       s.append(...caps.map((c) => Object.assign(document.createElement('kbd'), { textContent: c })), ` ${what}`);
       return s;
@@ -278,15 +310,19 @@ async function start() {
     if (playing) {
       journey.update(dt, controls);
       rescue.update(dt, cam);
+      wild.update(dt);
+      if (photo.on && journey.mode !== 'foot') photo.toggle(false);
+      walker.aiming = photo.on;
+      journey.lookGain = photo.on ? photo.fov / 52 : 1;
     }
     draw(playing ? dt : dt * 0.6, 2);
     if (playing) {
-      labels.update(dt, cam, hero, innerWidth, innerHeight, toast.classList.contains('on'), !!rescue.title);
-      const note = journey.note || (flight.atEdge && journey.riding ? EDGE_NOTE : '') || rescue.note;
+      labels.update(dt, cam, hero, innerWidth, innerHeight, toast.classList.contains('on'), !!rescue.title || !!wild.title);
+      const note = journey.note || (flight.atEdge && journey.riding ? EDGE_NOTE : '') || rescue.note || (rescue.title ? '' : wild.note);
       if (note) hint.textContent = note;
       hint.classList.toggle('on', !!note);
       const own = rescue.offer;
-      const [k, t] = own[1] ? own : journey.offer;
+      const [k, t] = photo.on ? ['Leertaste', 'Auslösen'] : own[1] ? own : journey.offer;
       showTask();
       const text = k + t;
       if (text !== offered) {
@@ -294,7 +330,8 @@ async function start() {
         if (text) act.replaceChildren(...(k ? [Object.assign(document.createElement('kbd'), { textContent: k }), ' '] : []), t);
         act.classList.toggle('on', !!text);
       }
-      if (journey.onFoot !== footKeys) showKeys();
+      const mode = photo.on ? 'photo' : journey.onFoot ? 'foot' : 'air';
+      if (mode !== keyMode) showKeys(mode);
       if ((hudAt += dt) > 0.12) {
         hudAt = 0;
         $('alt').textContent = String(Math.round(hero.y));
@@ -311,7 +348,7 @@ async function start() {
     hud.hidden = false;
     $('tags').hidden = false;
     go.blur();
-    showKeys();
+    showKeys(keyMode);
     sound.wake();
   };
   pause = () => {
@@ -337,18 +374,33 @@ async function start() {
     follow(0, true);
     play();
   });
+  const openBook = () => {
+    const resume = playing;
+    pause();
+    photo.fill($('pages'));
+    book.showModal();
+    if (resume) book.addEventListener('close', () => play(), { once: true });
+  };
+  $('animals').addEventListener('click', openBook);
   addEventListener('blur', () => pause());
   addEventListener('keydown', (e) => {
-    if (sources.open) return;
+    if (sources.open || book.open) return;
+    if (e.code === 'Escape' && photo.on && playing) return photo.toggle(false);
     if (e.code === 'Escape') playing ? pause() : play();
+    if (e.code === 'KeyB' && !e.repeat) return openBook();
     if (!playing || e.repeat) return;
     if (e.code === 'KeyE') journey.act();
-    if (e.code === 'Space') journey.jump();
+    if (e.code === 'Space') photo.on ? photo.shoot() : journey.jump();
+    if (e.code === 'KeyC' && journey.mode === 'foot') walker.sneak = !walker.sneak;
+    if (e.code === 'KeyF') {
+      if (journey.mode === 'foot') photo.toggle();
+      else journey.say('Fotografieren kannst du zu Fuss.');
+    }
     if (e.code === 'KeyH') rescue.act();
     if (e.code === 'KeyM') journey.say(sound.toggle() ? 'Ton ein' : 'Ton aus');
     if (e.code === 'KeyR') { journey.reset(); rescue.reset(); follow(0, true); }
   });
-  if (import.meta.env.DEV) Object.assign(window, { uri: { rescue, sound, journey, walker, houses, trees, girl, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
+  if (import.meta.env.DEV) Object.assign(window, { uri: { wild, photo, rescue, sound, journey, walker, houses, trees, girl, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 

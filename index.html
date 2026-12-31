@@ -16,8 +16,10 @@
         <span id="dir"></span>
         <span><b id="alt"></b> m ü. M.</span>
       </div>
-      <div id="task" role="timer"><span id="goal"></span><b id="time"></b></div>
+      <div id="task" role="timer"><span id="goal"></span><b id="time"></b><i id="mood" hidden><i></i></i></div>
       <div id="pin" aria-hidden="true"><i></i><span></span></div>
+      <div id="finder" aria-hidden="true"><div></div></div>
+      <div id="flash"></div>
       <p id="act"></p>
       <p id="keys"></p>
     </div>
@@ -43,20 +45,29 @@
           <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>gehen</dd></div>
           <div><dt><kbd>Umschalt</kbd></dt><dd>rennen</dd></div>
           <div><dt><kbd>Leertaste</kbd></dt><dd>springen</dd></div>
+          <div><dt><kbd>C</kbd></dt><dd>schleichen</dd></div>
+          <div><dt><kbd>F</kbd></dt><dd>Kamera</dd></div>
           <div><dt><kbd>E</kbd></dt><dd>Adler rufen, aufsteigen</dd></div>
           <div><dt>Maus ziehen</dt><dd>umschauen</dd></div>
         </dl>
       </div>
-      <p class="more">Pfeiltasten gehen auch. Mausrad: Abstand der Kamera, <kbd>Esc</kbd> Pause, <kbd>R</kbd> zurück zum Start, <kbd>M</kbd> Ton aus und ein.</p>
+      <p class="more">Pfeiltasten gehen auch. Mausrad: Abstand der Kamera, <kbd>Esc</kbd> Pause, <kbd>R</kbd> zurück zum Start, <kbd>M</kbd> Ton aus und ein, <kbd>B</kbd> Tierbuch.</p>
       <button id="go" type="button" disabled>Uri wird geladen …</button>
-      <button id="again" type="button" hidden>Kind im Urnersee nochmals retten</button>
+      <button id="animals" class="second" type="button">Tierbuch</button>
+      <button id="again" class="second" type="button" hidden>Kind im Urnersee nochmals retten</button>
       <p id="error" role="alert"></p>
     </main>
+
+    <dialog id="book">
+      <h2>Tierbuch</h2>
+      <div id="pages"></div>
+      <form method="dialog"><button>Schliessen</button></form>
+    </dialog>
 
     <dialog id="sources">
       <h2>Quellen</h2>
       <p>Gelände, Gewässer, Wald, Strassen, Wege, Gebäudestandorte, Kantonsgrenze und Namen: abgeleitet von Daten des <a href="https://www.swisstopo.admin.ch/de/nutzungsbedingungen-kostenlose-geodaten-und-geodienste" target="_blank" rel="noopener">Bundesamts für Landestopografie swisstopo</a> (swissALTI3D, swissALTIRegio, Basiskarte als Vektorkacheln, swissBOUNDARIES3D, swissNAMES3D). © swisstopo</p>
-      <p>Farben, Licht, Wolken, Bäume, Hausformen, Mädchen und Adler sind eigene Grafik.</p>
+      <p>Farben, Licht, Wolken, Bäume, Hausformen, Figuren und Tiere sind eigene Grafik.</p>
       <h3>Höhenmodell swissALTIRegio</h3>
       <p class="small">Bundesamt für Landestopografie swisstopo; Tarquini S., I. Isola, M. Favalli, A. Battistini, G. Dotta (2023). TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1). Istituto Nazionale di Geofisica e Vulcanologia (INGV). https://doi.org/10.13127/tinitaly/1.1; DGM Österreich, geoland.at; DGM1, Bayerische Vermessungsverwaltung – www.geodaten.bayern.de; DGM 1 Baden-Württemberg: LGL, www.lgl-bw.de, dl-de/by-2-0; RGEAlti, Institut National de l’information géographique et forestière, données originales téléchargées sur https://geoservices.ign.fr/rgealti#telechargement5m, mise à jour du juillet 2023</p>
       <h3>Schrift und Technik</h3>

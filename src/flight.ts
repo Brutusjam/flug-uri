@@ -7,6 +7,8 @@ export class Controls {
   private readonly keys = new Set<string>();
   private mouse: [number, number] | null = null;
   zoom = 1;
+  /** Fängt das Mausrad ab, etwa für den Zoom der Kamera */
+  onWheel?: (delta: number) => boolean;
   private drag: [number, number] = [0, 0];
   private last: [number, number] = [0, 0];
 
@@ -37,6 +39,7 @@ export class Controls {
     for (const t of ['pointerup', 'pointercancel'] as const) surface.addEventListener(t, () => (this.mouse = null));
     surface.addEventListener('wheel', (e) => {
       e.preventDefault();
+      if (this.onWheel?.(e.deltaY)) return;
       this.zoom = Math.max(0.65, Math.min(2.6, this.zoom * Math.exp(e.deltaY * 0.001)));
     }, { passive: false });
   }

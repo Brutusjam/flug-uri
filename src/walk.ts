@@ -3,6 +3,7 @@ import type { World } from './world';
 
 const WALK = 3.4;
 const RUN = 8;
+const SNEAK = 1.4;
 const RADIUS = 0.35;
 /** Grösste Steigung bergauf und bergab (Meter pro Meter) */
 const UP = 1.15;
@@ -19,6 +20,10 @@ export class Walker {
   camYaw = 0;
   camPitch = 0.16;
   speed = 0;
+  /** Geduckt und leise */
+  sneak = false;
+  /** Blick durch die Kamera: Figur schaut in Blickrichtung */
+  aiming = false;
   grounded = true;
   /** Warum es gerade nicht weitergeht */
   blocked: '' | 'steil' | 'wasser' | 'rand' = '';
@@ -45,6 +50,7 @@ export class Walker {
     this.pos.set(x, this.world.height(x, z), z);
     this.yaw = this.camYaw = yaw;
     this.speed = this.rise = 0;
+    this.sneak = this.aiming = false;
     this.grounded = true;
   }
 
@@ -54,10 +60,10 @@ export class Walker {
     this.grounded = false;
   }
 
-  look(dx: number, dy: number) {
+  look(dx: number, dy: number, gain = 1) {
     if (dx || dy) this.idle = 0;
-    this.camYaw += dx * 0.005;
-    this.camPitch = Math.max(-0.35, Math.min(1.1, this.camPitch + dy * 0.004));
+    this.camYaw += dx * 0.005 * gain;
+    this.camPitch = Math.max(this.aiming ? -1.1 : -0.35, Math.min(1.1, this.camPitch + dy * 0.004 * gain));
   }
 
   private why(x: number, z: number): Walker['blocked'] {
@@ -81,9 +87,9 @@ export class Walker {
       const want = this.camYaw + Math.atan2(ix, iy);
       const off = Math.atan2(Math.sin(want - this.yaw), Math.cos(want - this.yaw));
       this.yaw += off * ease(11);
-      target = (input.run ? RUN : WALK) * (Math.abs(off) > 1.6 ? 0.4 : 1);
+      target = (this.sneak || this.aiming ? SNEAK : input.run ? RUN : WALK) * (Math.abs(off) > 1.6 ? 0.4 : 1);
       // Kamera schwenkt langsam hinter die Figur, ausser man läuft auf sie zu
-      if (this.idle > 0.8 && iy >= 0) this.camYaw += Math.sin(this.yaw - this.camYaw) * ease(1.3);
+      if (this.idle > 0.8 && iy >= 0 && !this.aiming) this.camYaw += Math.sin(this.yaw - this.camYaw) * ease(1.3);
     }
     const dx = Math.sin(this.yaw), dz = -Math.cos(this.yaw);
     const grade = this.world.height(this.pos.x + dx, this.pos.z + dz) - this.world.height(this.pos.x, this.pos.z);

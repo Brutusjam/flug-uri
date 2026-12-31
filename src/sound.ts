@@ -82,6 +82,9 @@ export class Sound {
   pickUp() { if (!this.speak('pickup', 0.75)) this.play(splash); }
   /** Das Kind ist bei der Familie */
   setDown() { if (!this.speak('absetzen', 0.75)) this.play(chime); }
+  click() { this.play(click); }
+  /** Murmeltier: ein langer Pfiff vor dem Adler, sonst mehrere kurze */
+  marmot(long: boolean, volume: number) { this.play((c, to, t) => marmot(c, to, t, long), volume); }
   horn(volume: number, pan: number) { this.play(horn, volume, pan); }
 }
 
@@ -160,6 +163,29 @@ function chime(c: BaseAudioContext, to: AudioNode, t: number) {
       o.stop(at + 1.35);
     }
   });
+}
+
+function click(c: BaseAudioContext, to: AudioNode, t: number) {
+  for (const [at, hz, v] of [[0, 2600, 0.3], [0.07, 1700, 0.22]]) {
+    const n = noise(c, 0.06), f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'bandpass';
+    f.frequency.value = hz;
+    curve(g.gain, t + at, [[0, 0], [0.003, v], [0.035, 0]]);
+    n.connect(f).connect(g).connect(to);
+    n.start(t + at);
+  }
+}
+
+function marmot(c: BaseAudioContext, to: AudioNode, t: number, long: boolean) {
+  for (let i = 0; i < (long ? 1 : 5); i++) {
+    const at = t + i * 0.32, len = long ? 0.75 : 0.13;
+    const o = c.createOscillator(), g = c.createGain();
+    curve(o.frequency, at, [[0, 2300], [0.03, 2850], [len, 2550]]);
+    curve(g.gain, at, [[0, 0], [0.015, 0.16], [len * 0.7, 0.12], [len, 0]]);
+    o.connect(g).connect(to);
+    o.start(at);
+    o.stop(at + len + 0.02);
+  }
 }
 
 function horn(c: BaseAudioContext, to: AudioNode, t: number) {
