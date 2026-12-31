@@ -99,6 +99,8 @@ export interface Pose {
   wave?: number;
   /** Geduckt schleichen, 0 bis 1 */
   crouch?: number;
+  /** Rechte Hand trägt etwas Schweres, 0 bis 1 */
+  load?: number;
 }
 
 /** Bewegliche Figur, 1.50 m gross. Ursprung zwischen den Füssen, Blick nach -z. */
@@ -141,6 +143,7 @@ export class Figure extends THREE.Group {
   private blow = 0;
   private hail = 0;
   private duck = 0;
+  private haul = 0;
 
   constructor(look: Look) {
     super();
@@ -330,6 +333,11 @@ export class Figure extends THREE.Group {
     this.mat.uniforms.uLight.value = v;
   }
 
+  /** Mitte der rechten Hand in der Welt */
+  palm(out: THREE.Vector3) {
+    return this.arms[0][1].localToWorld(out.set(0, -0.265, 0));
+  }
+
   animate(dt: number, p: Pose) {
     const ease = (r: number) => 1 - Math.exp(-dt * r);
     const mix = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
@@ -343,6 +351,7 @@ export class Figure extends THREE.Group {
     this.ride += ((p.riding ? 1 : 0) - this.ride) * ease(8);
     this.air += ((p.airborne ? 1 : 0) - this.air) * ease(12);
     this.duck += ((p.crouch ?? 0) - this.duck) * ease(8);
+    this.haul += ((p.load ?? 0) - this.haul) * ease(9);
     this.hail += ((p.wave ?? 0) - this.hail) * ease(7);
     this.blow += (Math.max(p.wind, Math.min(0.5, p.speed * 0.045)) - this.blow) * ease(4);
     const v = this.stride, R = this.ride, A = this.air, D = this.duck;
@@ -391,7 +400,7 @@ export class Figure extends THREE.Group {
     const lean = -(0.03 * go + 0.17 * run * go + clamp(this.push * 0.014, -0.12, 0.16)) * (1 - R) - R * (0.12 + p.wind * 0.35) - D * 0.6 - sink * 1.4;
     // Auf dem Adler bleibt der Oberkörper in der Kurve aufrechter als der Vogel
     const bank = this.tilt.step(dt, clamp(this.turn * Math.min(v, 7) * 0.014, -0.2, 0.2) * (1 - R) - roll * 0.32 * R);
-    this.torso.rotation.set(lean + breath * 0.012 + Math.sin(this.clock * 2.3) * 0.02 * R, Math.cos(P) * mix(0.17, 0.3, run) * go - hips.rotation.y * 0.8 + this.look.yaw * 0.22 * (still + R * 0.6), bank - hips.rotation.z * 1.25);
+    this.torso.rotation.set(lean + breath * 0.012 + Math.sin(this.clock * 2.3) * 0.02 * R, Math.cos(P) * mix(0.17, 0.3, run) * go - hips.rotation.y * 0.8 + this.look.yaw * 0.22 * (still + R * 0.6), bank - hips.rotation.z * 1.25 + this.haul * 0.1);
 
     const nod = Math.cos((P - mid) * 2 + 0.7) * go * mix(0.012, 0.035, run);
     this.head.rotation.set(
@@ -461,6 +470,11 @@ export class Figure extends THREE.Group {
         upper.quaternion.slerp(q1, use);
         elbow = mix(elbow, flex, use);
       }
+      if (k > 0 && this.haul > 0.001) {
+        // Arm gestreckt nach unten, das Gewicht zieht
+        upper.quaternion.slerp(q1.setFromEuler(e1.set(0.05 + s * 0.09 * go, 0, 0.26 - this.torso.rotation.z, 'XYZ')), this.haul);
+        elbow = mix(elbow, 0.08, this.haul);
+      } else if (this.haul > 0.001) upper.rotation.z = mix(upper.rotation.z, -0.55, this.haul);
       upper.rotation.x = mix(upper.rotation.x, 2.75, this.hail);
       upper.rotation.z = mix(upper.rotation.z, (0.36 + 0.26 * Math.sin(this.clock * 6 + i * 0.6)) * k, this.hail);
       lower.rotation.x = mix(elbow, 0.35 + 0.2 * Math.sin(this.clock * 6 + i * 0.6 - 0.8), this.hail);
@@ -484,7 +498,7 @@ export class Figure extends THREE.Group {
   /** Blick, Mienenspiel und kleine Gesten */
   private glance(dt: number, p: Pose, still: number) {
     const ease = (r: number) => 1 - Math.exp(-dt * r);
-    const { look: l, act } = this, busy = still < 0.6 || (p.wave ?? 0) > 0.1 || (p.crouch ?? 0) > 0.3;
+    const { look: l, act } = this, busy = still < 0.6 || (p.load ?? 0) > 0.1 || (p.wave ?? 0) > 0.1 || (p.crouch ?? 0) > 0.3;
     if ((l.next -= dt) < 0) {
       const wide = p.riding ? 0.5 : busy ? 0.16 : 0.75, far = Math.random() < 0.35 ? 0 : 1;
       l.toYaw = (Math.random() * 2 - 1) * wide * far;

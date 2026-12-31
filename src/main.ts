@@ -13,6 +13,7 @@ import { Journey } from './journey';
 import { Labels } from './labels';
 import { Photo } from './photo';
 import { Lost } from './lost';
+import { Milk } from './milk';
 import { Radar } from './radar';
 import { Rescue } from './rescue';
 import { Rider } from './rider';
@@ -23,7 +24,7 @@ import { Splash } from './splash';
 import { Terrain } from './terrain';
 import { Trees } from './trees';
 import { Walker } from './walk';
-import { Landmarks, SITES } from './landmarks';
+import { clearings, Landmarks, SITES } from './landmarks';
 import { Bolt, Downfall } from './downfall';
 import { Weather } from './weather';
 import { REGION, Wildlife } from './wildlife';
@@ -59,6 +60,7 @@ async function start() {
 
   const scene = new THREE.Scene();
   const terrain = new Terrain(world);
+  for (const [, x, z, , sx, sz] of [...world.sites.alps, ...world.sites.dairies]) clearings.push({ x, z, clear: 9 }, { x: sx, z: sz, clear: 9 }, { x: (x + sx) / 2, z: (z + sz) / 2, clear: 9 });
   const trees = new Trees(world);
   const houses = new Houses(world);
   const eagle = new Eagle();
@@ -77,15 +79,16 @@ async function start() {
   const wild = new Wildlife(world, journey, flight, walker, sound);
   const weather = new Weather(sound, $('weather'), $('daytime'));
   const lost = new Lost(world, journey, flight, sound, weather);
+  const milk = new Milk(world, journey, flight, walker, houses, eagle, sound);
   /** Die laufende Aufgabe */
-  const quest = () => (rescue.active ? rescue : lost.active ? lost : wild);
+  const quest = () => (rescue.active ? rescue : lost.active ? lost : milk.active ? milk : wild);
   const downfall = new Downfall(), bolt = new Bolt();
   const beacon = new Beacon();
   scene.add(downfall, bolt, beacon);
   const photo = new Photo(world, wild, sound);
   photo.say = (t) => journey.say(t);
   photo.onCatch = (kind) => wild.caught(kind);
-  scene.add(rescue, wild, lost);
+  scene.add(rescue, wild, lost, milk);
   const controls = new Controls(canvas);
   controls.onWheel = (d) => { if (photo.on) photo.zoom(d); return photo.on; };
 
@@ -151,7 +154,7 @@ async function start() {
     toast.classList.add('on');
     setTimeout(() => { toast.classList.remove('on'); setTimeout(nextToast, 550); }, queue.length > 1 ? 1300 : 2600);
   };
-  photo.onShot = rescue.onDone = lost.onDone = (...t) => {
+  photo.onShot = rescue.onDone = lost.onDone = milk.onDone = (...t) => {
     queue.push(t);
     if (!busy) nextToast();
   };
@@ -190,7 +193,7 @@ async function start() {
     const dist = 12.5 * controls.zoom;
     // Versatz senkrecht zur Blickrichtung, so bleibt der Adler auch im Steigflug im Bild
     // Hängt das Kind am Adler, geht die Kamera tiefer, damit man es sieht
-    airLift += ((rescue.state === 'carry' ? 0.04 : flight.prey && flight.pos.distanceTo(flight.prey) < 200 ? 0.16 : 0.33) - airLift) * e(1.8);
+    airLift += ((rescue.state === 'carry' || milk.state === 'carry' ? 0.04 : flight.prey && flight.pos.distanceTo(flight.prey) < 200 ? 0.16 : 0.33) - airLift) * e(1.8);
     const lift = dist * airLift;
     airAt.copy(flight.pos).addScaledVector(fwd, -dist);
     airAt.x -= Math.sin(eyeYaw.v) * Math.sin(p) * lift;
@@ -285,7 +288,7 @@ async function start() {
     }
     who.setLight(world.near.sunlit(journey.feet.x, journey.feet.z) * (journey.riding ? 0 : 1) + (journey.riding ? 1 : 0));
     who.visible = !photo.on;
-    who.animate(dt, { crouch: journey.mode === 'foot' && walker.sneak ? 1 : 0, speed: journey.riding ? 0 : walker.speed, riding: journey.riding, airborne: journey.airborne, wind: journey.riding ? Math.min(1, flight.speed / 110) : 0 });
+    who.animate(dt, { load: +milk.inHand, crouch: journey.mode === 'foot' && walker.sneak ? 1 : 0, speed: journey.riding ? 0 : walker.speed, riding: journey.riding, airborne: journey.airborne, wind: journey.riding ? Math.min(1, flight.speed / 110) : 0 });
     rescue.animate(dt);
     follow(dt);
     shared.uCam.value.copy(cam.position);
@@ -299,7 +302,8 @@ async function start() {
     cam.getWorldDirection(fwd).setY(0).normalize();
     grass.update(hero, fwd, journey.riding ? null : journey.feet, above < 45);
     lost.animate(dt, cam.position);
-    const goal = rescue.active ? rescue.target : lost.active ? lost.target : wild.target;
+    milk.animate(dt, who);
+    const goal = quest().target;
     beacon.show(dt, cam.position, photo.on || !goal || ('call' in goal && goal.call) ? null : goal.at, wild.heads);
     grass.graze(wild.near && wild.distance < 400 ? wild.near.at : null);
     near.follow(hero.x, hero.z, budget > 2 ? 8 : 1);
@@ -336,7 +340,7 @@ async function start() {
   const put = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
   const showTask = () => {
     const now = quest(), { title } = now;
-    const left = now === wild ? null : (now as Rescue | Lost).left;
+    const left = now === wild ? null : (now as Rescue | Lost | Milk).left;
     const target: { at: THREE.Vector3; text: string; call?: boolean } | null = photo.on ? null : now.target;
     const mood = now === wild ? wild.mood : null;
     const bar = $('mood');
@@ -390,6 +394,7 @@ async function start() {
       journey.update(dt, controls);
       rescue.update(dt, cam);
       lost.update(dt, cam);
+      milk.update(dt, cam);
       wild.update(dt);
       wild.aiming = photo.on;
       if (photo.on && journey.mode !== 'foot') photo.toggle(false);
@@ -442,6 +447,7 @@ async function start() {
     rescue.stop();
     wild.stop();
     lost.stop();
+    milk.stop();
     journey.reset();
     near.pins = [];
     if (task === 'rettung') journey.depart(await rescue.start(), 2300, 5500, 760, rescue.overLake);
@@ -454,6 +460,12 @@ async function start() {
       const site = await lost.start();
       journey.depart(site.at, 2600, 6000, site.top + 220);
     }
+    if (task === 'milch') {
+      const { at, known } = await milk.start(), pad = journey.pad;
+      if (known) journey.approach(at, 900, 260);
+      else journey.depart(at, 3000, 7500);
+      journey.pad = pad;
+    }
     follow(0, true);
     await settle(2500);
   };
@@ -461,13 +473,14 @@ async function start() {
     if (menu.running?.task === 'tiere') return wild.hunt ? `Gesucht: ${wild.names} ${wild.region!.text}. ${wild.habitat}` : 'Fotografiert! Such gleich die nächste Gruppe.';
     if (menu.running?.task === 'rettung') return rescue.title || (rescue.saved ? 'Das Kind ist in Sicherheit.' : '');
     if (menu.running?.task === 'nebel') return lost.title || (lost.state === 'gone' ? '' : 'Die Gruppe ist in Sicherheit.');
+    if (menu.running?.task === 'milch') return milk.title || (milk.state === 'done' ? `Die Milch ist in ${milk.town}.` : milk.state === 'late' ? 'Die Milch ist zu warm geworden.' : '');
     return '';
   };
   menu.onPage = (page) => {
     if (page === 'tierbuch') photo.fill($('pages'));
     if (page !== 'karte') return;
     const goal = rescue.active && (rescue.seen || rescue.state === 'carry') ? rescue.target : null, h = wild.hunt, search = lost.state === 'search', zone = search ? lost.zone : null;
-    const [ax, ay] = chart.draw({ x: hero.x, z: hero.z, yaw: journey.onFoot ? walker.yaw : flight.yaw }, h ? (wild.zone ? { ...wild.zone, text: wild.names } : { x: wild.region!.x, z: wild.region!.z, r: REGION, text: `Hier leben ${wild.names}` }) : search ? zone && { ...zone, text: 'Suchgebiet' } : lost.target ? { x: lost.target.at.x, z: lost.target.at.z, r: 120, text: lost.target.text } : goal ? { x: goal.at.x, z: goal.at.z, r: 160, text: goal.text } : null, search ? lost.route : [], lost.active ? [lost.region] : []);
+    const [ax, ay] = chart.draw({ x: hero.x, z: hero.z, yaw: journey.onFoot ? walker.yaw : flight.yaw }, h ? (wild.zone ? { ...wild.zone, text: wild.names } : { x: wild.region!.x, z: wild.region!.z, r: REGION, text: `Hier leben ${wild.names}` }) : milk.state === 'find' && !milk.seen ? { ...milk.area, text: milk.label } : milk.target ? { x: milk.target.at.x, z: milk.target.at.z, r: 160, text: milk.target.text } : search ? zone && { ...zone, text: 'Suchgebiet' } : lost.target ? { x: lost.target.at.x, z: lost.target.at.z, r: 120, text: lost.target.text } : goal ? { x: goal.at.x, z: goal.at.z, r: 160, text: goal.text } : null, search ? lost.route : [], lost.active ? [lost.region] : milk.active ? [milk.area.name, milk.town] : []);
     const roll = $('roll');
     roll.scrollTop = ay * roll.scrollHeight - roll.clientHeight / 2;
     roll.scrollLeft = ax * roll.scrollWidth - roll.clientWidth / 2;
@@ -481,7 +494,7 @@ async function start() {
     play();
   };
   const again = () => void menu.onStart(true);
-  rescue.onAgain = lost.onAgain = again;
+  rescue.onAgain = lost.onAgain = milk.onAgain = again;
   const openMenu = (page: Page = 'aufgaben') => {
     if (playing) {
       playing = false;
@@ -517,11 +530,11 @@ async function start() {
       if (journey.mode === 'foot') photo.toggle();
       else journey.say('Fotografieren kannst du zu Fuss.');
     }
-    if (e.code === 'KeyH') rescue.active ? rescue.act() : lost.active ? lost.act() : wild.offer[1] && again();
+    if (e.code === 'KeyH') rescue.active ? rescue.act() : lost.active ? lost.act() : milk.active ? milk.act() : wild.offer[1] && again();
     if (e.code === 'KeyM') journey.say(sound.toggle() ? 'Ton ein' : 'Ton aus');
     if (e.code === 'KeyR') again();
   });
-  if (import.meta.env.DEV) Object.assign(window, { uri: { survey: (only?: (x: number, z: number) => boolean, share?: number) => import('./survey').then((m) => m.survey(world, walker, journey, wild, only, share)), near, terrain, radar, menu, lost, beacon, chart, begin, weather, bolt, wild, photo, rescue, sound, journey, walker, houses, trees, get girl() { return rider.figure; }, grass, setLean, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
+  if (import.meta.env.DEV) Object.assign(window, { uri: { dairies: () => import('./survey').then((m) => m.dairies(world, walker, journey, houses)), survey: (only?: (x: number, z: number) => boolean, share?: number) => import('./survey').then((m) => m.survey(world, walker, journey, wild, only, share)), near, terrain, radar, menu, lost, milk, beacon, chart, begin, weather, bolt, wild, photo, rescue, sound, journey, walker, houses, trees, get girl() { return rider.figure; }, grass, setLean, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 

@@ -153,7 +153,9 @@ export const SITES: { x: number; z: number; clear: number; build?: () => THREE.B
 export const isLandmark = (x: number, z: number) => SITES.some((s) => Math.hypot(s.x - x, s.z - z) < 1);
 
 /** Platz ohne Bäume rund um ein nachgebautes Gebäude */
-export const isClearing = (x: number, z: number) => SITES.some((s) => Math.hypot(s.x - x, s.z - z) < s.clear);
+export const isClearing = (x: number, z: number) => SITES.some((s) => Math.hypot(s.x - x, s.z - z) < s.clear) || clearings.some((s) => Math.abs(s.x - x) < s.clear && Math.abs(s.z - z) < s.clear);
+/** Weitere freie Plätze, etwa vor den Käsereien */
+export const clearings: { x: number; z: number; clear: number }[] = [];
 
 export class Landmarks extends THREE.Group {
   private readonly parts: { x: number; z: number; mat: THREE.ShaderMaterial }[] = [];

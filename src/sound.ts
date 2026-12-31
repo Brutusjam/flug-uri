@@ -125,6 +125,10 @@ export class Sound {
   }
   /** Donner, `delay` Sekunden nach dem Blitz */
   thunder(delay: number, volume: number) { this.play((c, to, t) => thunder(c, to, t + delay), volume); }
+  /** Kuhglocken einer Herde; `dull`: 0 nah und klar, 1 fern und dumpf */
+  bells(volume: number, pan: number, dull: number) { this.play((c, to, t) => bells(c, to, t, dull), volume, pan); }
+  /** Milchkanne auf Holz */
+  churn() { this.play(churn, 0.8); }
   horn(volume: number, pan: number) { this.play(horn, volume, pan); }
 }
 
@@ -266,6 +270,40 @@ function chime(c: BaseAudioContext, to: AudioNode, t: number) {
       o.stop(at + 1.35);
     }
   });
+}
+
+/** Mehrere Treicheln durcheinander: kurzer, blecherner Schlag mit unharmonischen Obertönen */
+function bells(c: BaseAudioContext, to: AudioNode, t: number, dull: number) {
+  const f = c.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.value = 5200 - dull * 3900;
+  f.connect(to);
+  const herd = [392, 466, 587, 740];
+  for (let i = 0, at = t; i < 11; i++) {
+    const hz = herd[Math.floor(Math.random() * herd.length)], loud = 0.5 + Math.random() * 0.5;
+    for (const [k, v, long] of [[1, 0.1, 0.42], [2.32, 0.055, 0.26], [3.71, 0.035, 0.16], [5.3, 0.018, 0.08]]) {
+      const o = c.createOscillator(), g = c.createGain();
+      o.frequency.value = hz * k;
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(v * loud, at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0004, at + long);
+      o.connect(g).connect(f);
+      o.start(at);
+      o.stop(at + long + 0.02);
+    }
+    at += 0.09 + Math.random() * 0.3;
+  }
+}
+
+function churn(c: BaseAudioContext, to: AudioNode, t: number) {
+  for (const [hz, v, long] of [[165, 0.22, 0.2], [512, 0.1, 0.5], [1130, 0.05, 0.4], [1890, 0.025, 0.25]]) {
+    const o = c.createOscillator(), g = c.createGain();
+    o.frequency.value = hz;
+    curve(g.gain, t, [[0, 0], [0.006, v], [long * 0.4, v * 0.3], [long, 0]]);
+    o.connect(g).connect(to);
+    o.start(t);
+    o.stop(t + long + 0.02);
+  }
 }
 
 function click(c: BaseAudioContext, to: AudioNode, t: number) {
