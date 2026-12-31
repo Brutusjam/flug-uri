@@ -26,7 +26,7 @@ import { Walker } from './walk';
 import { Landmarks } from './landmarks';
 import { Bolt, Downfall } from './downfall';
 import { Weather } from './weather';
-import { Wildlife } from './wildlife';
+import { REGION, Wildlife } from './wildlife';
 import { loadWorld } from './world';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -294,7 +294,7 @@ async function start() {
     cam.getWorldDirection(fwd).setY(0).normalize();
     grass.update(hero, fwd, journey.riding ? null : journey.feet, above < 45);
     lost.animate(dt, cam.position);
-    const goal = rescue.active ? rescue.target : lost.active ? lost.target : wild.hunt;
+    const goal = rescue.active ? rescue.target : lost.active ? lost.target : wild.target;
     beacon.show(dt, cam.position, photo.on || !goal || ('call' in goal && goal.call) ? null : goal.at, wild.heads);
     grass.graze(wild.near && wild.distance < 400 ? wild.near.at : null);
     terrain.update(cam.position, frustum);
@@ -432,23 +432,22 @@ async function start() {
     wild.stop();
     lost.stop();
     journey.reset();
-    if (task === 'rettung') journey.approach(rescue.start(), 1100, 330);
+    if (task === 'rettung') journey.depart(rescue.start(), 2300, 5500, 760, rescue.overLake);
     if (task === 'tiere') {
       const herd = wild.start(kind, photo.missing);
-      journey.approach(herd.at, 1500, 260, herd.spot);
-      journey.say(`Folge dem goldenen Licht. Gegend: ${wild.area(herd)}`, 7);
+      journey.depart(herd.at, 3000, 7000);
+      journey.say(`Gesucht: ${wild.names} ${wild.region!.text}. ${wild.habitat}`, 11);
     }
     if (task === 'nebel') {
       const site = lost.start();
-      journey.approach(site.spot, 1000, Math.max(330, site.top - site.spot.y + 170));
-      journey.say(`Unter dem Nebelmeer liegt die Gegend ${wild.area(site)}`, 5);
+      journey.depart(site.at, 2600, 6000, site.top + 220);
     }
     follow(0, true);
     // Bäume rund um den neuen Ort laden, höchstens gut eine Sekunde lang
     for (let i = 0; i < 45 && draw(0, 24) > 0; i++) await new Promise((r) => setTimeout(r));
   };
   const status = () => {
-    if (menu.running?.task === 'tiere') return wild.hunt ? `Gesucht: ${wild.names}. Gegend: ${wild.area(wild.hunt)}` : 'Fotografiert! Such gleich die nächste Gruppe.';
+    if (menu.running?.task === 'tiere') return wild.hunt ? `Gesucht: ${wild.names} ${wild.region!.text}. ${wild.habitat}` : 'Fotografiert! Such gleich die nächste Gruppe.';
     if (menu.running?.task === 'rettung') return rescue.title || (rescue.saved ? 'Das Kind ist in Sicherheit.' : '');
     if (menu.running?.task === 'nebel') return lost.title || (lost.state === 'gone' ? '' : 'Die Gruppe ist in Sicherheit.');
     return '';
@@ -456,8 +455,8 @@ async function start() {
   menu.onPage = (page) => {
     if (page === 'tierbuch') photo.fill($('pages'));
     if (page !== 'karte') return;
-    const goal = rescue.active ? rescue.target : null, h = wild.hunt, site = lost.state === 'search' ? lost.site : null;
-    const at = chart.draw({ x: hero.x, z: hero.z, yaw: journey.onFoot ? walker.yaw : flight.yaw }, h ? { x: h.at.x, z: h.at.z, r: 330, text: wild.names } : site ? { x: site.spot.x, z: site.spot.z, r: 320, text: 'Suchgebiet' } : lost.target ? { x: lost.target.at.x, z: lost.target.at.z, r: 120, text: lost.target.text } : goal ? { x: goal.at.x, z: goal.at.z, r: 160, text: goal.text } : null);
+    const goal = rescue.active && (rescue.seen || rescue.state === 'carry') ? rescue.target : null, h = wild.hunt, search = lost.state === 'search', zone = search ? lost.zone : null;
+    const at = chart.draw({ x: hero.x, z: hero.z, yaw: journey.onFoot ? walker.yaw : flight.yaw }, h ? (wild.zone ? { ...wild.zone, text: wild.names } : { x: wild.region!.x, z: wild.region!.z, r: REGION, text: `Hier leben ${wild.names}` }) : search ? zone && { ...zone, text: 'Suchgebiet' } : lost.target ? { x: lost.target.at.x, z: lost.target.at.z, r: 120, text: lost.target.text } : goal ? { x: goal.at.x, z: goal.at.z, r: 160, text: goal.text } : null, search ? lost.route : [], lost.active ? [lost.region] : []);
     const roll = $('roll');
     roll.scrollTop = at * roll.scrollHeight - roll.clientHeight / 2;
   };

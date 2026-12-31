@@ -6,6 +6,7 @@ import type { Journey } from './journey';
 import { TriangleSoup, type V3 } from './mesh';
 import type { Zone } from './radar';
 import type { Sound } from './sound';
+import { Echo, patience } from './trace';
 import type { Walker } from './walk';
 import type { World } from './world';
 
@@ -13,8 +14,8 @@ import type { World } from './world';
 const TIME = 180;
 /** So weit hört man die Rufe */
 const HEAR = 2000;
-/** Die erste Rettung wartet vor Flüelen, nicht weit vom Start */
-const FIRST = new THREE.Vector2(-1100, -2300);
+/** So nah muss man sein, um das Kind auf dem Wasser zu sehen */
+const SIGHT = 520;
 
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
@@ -76,7 +77,6 @@ export class Rescue extends THREE.Group {
   private readonly from = new THREE.Vector3();
   private readonly v = new THREE.Vector3();
   private readonly pin = new THREE.Vector3();
-  private first = true;
   private clock = 0;
   private time = 0;
   private used = 0;
@@ -140,9 +140,9 @@ export class Rescue extends THREE.Group {
     }
   }
 
-  /** Setzt das Kind an die passende Stelle, die am nächsten bei `wish` liegt, sonst irgendwo im See. */
-  private place(wish?: THREE.Vector2) {
-    const list = wish ? [...this.spots].sort((a, b) => a.distanceToSquared(wish) - b.distanceToSquared(wish)) : [...this.spots].sort(() => Math.random() - 0.5);
+  /** Setzt das Kind irgendwo in den See. */
+  private place() {
+    const list = [...this.spots].sort(() => Math.random() - 0.5);
     for (const p of list.slice(0, 40)) {
       const goal = this.shore(p.x, p.y, 110);
       if (!goal) continue;
@@ -153,11 +153,30 @@ export class Rescue extends THREE.Group {
     return false;
   }
 
+  /** Das Kind ist entdeckt: erst dann läuft die Zeit, und Wegweiser und Radar zeigen es */
+  seen = false;
+  private readonly echo = new Echo();
+  private look = 0;
+  /** Liegt der Ort über dem See oder nahe am Ufer? */
+  readonly overLake = (x: number, z: number) => this.spots.some((s) => Math.hypot(s.x - x, s.y - z) < 500);
+
+  private discover(cam: THREE.Camera) {
+    const d = this.spot.distanceTo(cam.position);
+    if (d > SIGHT * Math.min(1.6, patience(this.time))) return false;
+    this.v.copy(this.spot).applyMatrix4(cam.matrixWorldInverse);
+    if (this.v.z > 0 || Math.abs(this.v.x) > -this.v.z * 0.8 || Math.abs(this.v.y) > -this.v.z * 0.48) return false;
+    for (let k = 1; k < 16; k++) {
+      this.v.lerpVectors(cam.position, this.spot, k / 16);
+      if (this.world.height(this.v.x, this.v.z) > this.v.y + 1) return false;
+    }
+    return true;
+  }
+
   private put(state: Rescue['state']) {
     this.state = state;
     this.time = 0;
     this.journey.cargo = state === 'carry' ? this.goal : null;
-    this.flight.prey = state === 'swim' ? this.spot : null;
+    this.flight.prey = state === 'swim' && this.seen ? this.spot : null;
     const afloat = state === 'swim';
     this.ring.visible = afloat || state === 'boat';
     this.boat.visible = state === 'boat';
@@ -180,9 +199,9 @@ export class Rescue extends THREE.Group {
   /** Setzt ein Kind in den See und startet die Zeit. Gibt seinen Ort zurück. */
   start() {
     this.active = true;
-    const found = this.place(this.first ? FIRST : undefined) || this.place();
-    this.first = false;
-    if (found) this.begin();
+    this.seen = false;
+    this.echo.left = 0;
+    if (this.place()) this.begin();
     return this.spot;
   }
   stop() {
@@ -210,17 +229,18 @@ export class Rescue extends THREE.Group {
   }
   private won = false;
   get title() {
-    return { swim: 'Hol das Kind im Tiefflug aus dem See', carry: 'Bring das Kind zur Familie ans Ufer', ashore: '', boat: '', gone: '' }[this.state];
+    return { swim: !this.seen ? 'Such das Kind auf dem Urnersee' : 'Hol das Kind im Tiefflug aus dem See', carry: 'Bring das Kind zur Familie ans Ufer', ashore: '', boat: '', gone: '' }[this.state];
   }
   get left() {
-    return this.state === 'swim' || this.state === 'carry' ? Math.max(0, TIME - this.used) : null;
+    return (this.state === 'swim' && this.seen) || this.state === 'carry' ? Math.max(0, TIME - this.used) : null;
   }
   /** Auf dem Radar: genauer Punkt */
   get zone(): Zone | null {
-    const p = this.state === 'swim' ? this.spot : this.state === 'carry' ? this.family : null;
-    return p && { x: p.x, z: p.z, r: 0 };
+    const p = this.state === 'swim' ? this.seen && this.spot : this.state === 'carry' ? this.family : null;
+    return p ? { x: p.x, z: p.z, r: 0 } : null;
   }
-  get target(): { at: THREE.Vector3; text: string } | null {
+  get target(): { at: THREE.Vector3; text: string; call?: boolean } | null {
+    if (this.state === 'swim' && !this.seen) return this.echo.left > 0 ? { at: this.echo.at, text: '«Hilfe!»', call: true } : null;
     if (this.state === 'swim') return { at: this.pin.copy(this.spot).setY(this.spot.y + 2.5), text: 'Kind' };
     return this.state === 'carry' ? { at: this.pin.copy(this.family).setY(this.family.y + 2.6), text: 'Familie' } : null;
   }
@@ -271,14 +291,26 @@ export class Rescue extends THREE.Group {
     const hero = journey.onFoot ? journey.feet : flight.pos;
 
     if (this.state === 'swim') {
-      if (this.used < 6) this.note = 'Ein Kind ruft um Hilfe! Flieg zur goldenen Marke.';
+      if (!this.seen && this.time < 9) this.note = 'Ein Kind treibt im Urnersee. Flieg über den See und horch auf Hilferufe.';
       this.nextCry -= dt;
       if (this.nextCry < 0) {
         this.nextCry = 4.5 + Math.random() * 2.5;
-        this.sound.cry(...this.ear(spot, HEAR));
+        this.sound.cry(...this.ear(spot, HEAR * (this.seen ? 1 : patience(this.time))));
+        const d = spot.distanceTo(hero);
+        if (!this.seen && d < HEAR * 0.85 * patience(this.time)) this.echo.ring(hero, spot, 0.06 + (0.5 * d) / HEAR / patience(this.time), 2);
       }
     }
-    if (this.state === 'swim' || this.state === 'carry') {
+    this.echo.left -= dt;
+    if (this.state === 'swim' && !this.seen && (this.look -= dt) < 0) {
+      this.look = 0.2;
+      if (this.discover(cam)) {
+        this.seen = true;
+        flight.prey = spot;
+        this.sound.found();
+        journey.say('Dort ist das Kind! Flieg tief übers Wasser und hol es.', 5);
+      }
+    }
+    if ((this.state === 'swim' && this.seen) || this.state === 'carry') {
       this.used += dt;
       if (this.used >= TIME) {
         if (this.state === 'carry') {

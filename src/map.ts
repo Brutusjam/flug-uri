@@ -51,7 +51,8 @@ export class Chart {
     return c;
   }
 
-  draw(me: { x: number; z: number; yaw: number }, mark: Mark | null) {
+  /** `route`: geplanter Weg als gestrichelte Linie */
+  draw(me: { x: number; z: number; yaw: number }, mark: Mark | null, route: { x: number; z: number }[] = [], names: string[] = []) {
     const { base } = this, { canvas, world } = this, { x0, z0 } = world.near.meta;
     canvas.width = base.width * SHARP;
     canvas.height = base.height * SHARP;
@@ -88,9 +89,23 @@ export class Chart {
       boxes.push([x - r, y - r, x + r, y + r]);
       text(mark.text, x, y - r - 12 < 40 ? y + r + 36 : y - r - 12, "800 34px 'Alegreya Sans'", '#ffc94a', true);
     }
+    if (route.length) {
+      g.lineJoin = g.lineCap = 'round';
+      for (const [wide, color, dash] of [[13, 'rgba(18, 46, 56, 0.82)', []], [7, '#ffc94a', [16, 14]]] as [number, string, number[]][]) {
+        g.beginPath();
+        for (const p of route) g.lineTo(X(p.x), Z(p.z));
+        g.lineWidth = wide;
+        g.strokeStyle = color;
+        g.setLineDash(dash);
+        g.stroke();
+      }
+      g.setLineDash([]);
+      const p = route[Math.floor(route.length / 2)];
+      text('Geplante Route', X(p.x), Z(p.z) - 26, "800 34px 'Alegreya Sans'", '#ffc94a', true);
+    }
     // Orte zuerst, dann Seen, Gipfel und Täler; was keinen Platz hat, bleibt weg
     const RANK = { ort: 0, see: 1, peak: 2, pass: 3, tal: 4, weiler: 9, gletscher: 9 };
-    const tags = this.labels.tags.filter(({ place: p }) => p.find && RANK[p.k] < 9 && world.near.contains(p.x, p.z, 100)).sort((a, b) => RANK[a.place.k] - RANK[b.place.k] || b.place.y - a.place.y);
+    const tags = this.labels.tags.filter(({ place: p }) => p.find && (RANK[p.k] < 9 || names.includes(p.n)) && world.near.contains(p.x, p.z, 100)).sort((a, b) => +names.includes(b.place.n) - +names.includes(a.place.n) || RANK[a.place.k] - RANK[b.place.k] || b.place.y - a.place.y);
     for (const { place: p, found } of tags) {
       const x = X(p.x), y = Z(p.z), gold = found ? '#ffc94a' : '#fffdf2';
       if (p.k === 'peak') {
@@ -114,6 +129,8 @@ export class Chart {
     g.fillStyle = '#d8412f';
     g.fill();
     g.restore();
-    return my / canvas.height;
+    // Ausschnitt so, dass auch das Ziel zu sehen ist
+    const to = mark?.z ?? route[Math.floor(route.length / 2)]?.z;
+    return (to === undefined ? my : (my + Z(to)) / 2) / canvas.height;
   }
 }

@@ -6,6 +6,7 @@ import type { Journey } from './journey';
 import { random } from './mesh';
 import type { Zone } from './radar';
 import type { Sound } from './sound';
+import { Echo, patience, Tracks } from './trace';
 import type { Walker } from './walk';
 import type { World } from './world';
 
@@ -28,6 +29,10 @@ const HEARD = { still: 9, sneak: 17, walk: 44, run: 95 };
 /** Näher darf der Adler nicht kommen */
 const EAGLE = 120;
 const SHOW = 1100;
+/** So weit trägt ein Pfiff: im Flug und zu Fuss */
+const WHISTLE = [950, 620];
+/** Umkreis der Gegend, in der man suchen soll */
+export const REGION = 1500;
 
 interface Beast { a: Animal; x: number; z: number; tx: number; tz: number; yaw: number; wait: number; hole: THREE.Vector2; hidden: number }
 interface Herd {
@@ -64,6 +69,8 @@ export class Wildlife extends THREE.Group {
     private readonly sound: Sound,
   ) {
     super();
+    this.tracks = new Tracks(world, walker);
+    this.add(this.tracks);
     this.mound.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.mound.geometry.attributes.position.count * 3).map((_, i) => [0.5, 0.39, 0.26][i % 3]), 3));
     this.settle();
   }
@@ -165,6 +172,16 @@ export class Wildlife extends THREE.Group {
 
   // ---------- Aufgabe «Tierbeobachtung»
 
+  /** 0 nur die Gegend ist bekannt, 1 Pfiff gehört, 2 Spuren gefunden, 3 Tiere entdeckt */
+  stage = 0;
+  /** Bekannter Ort in der Gegend der Gruppe */
+  region: { text: string; x: number; z: number } | null = null;
+  readonly tracks: Tracks;
+  private readonly echo = new Echo();
+  private nextCall = 0;
+  private sought = 0;
+  private step: THREE.Vector3 | null = null;
+  private look = 0;
   /** Gesuchte Gruppe */
   hunt: Herd | null = null;
   /** Kamera vor dem Auge */
@@ -180,6 +197,11 @@ export class Wildlife extends THREE.Group {
     h.alarm = h.fleeing = 0;
     for (const b of h.beasts) { b.x = b.tx = b.hole.x; b.z = b.tz = b.hole.y; }
     this.hunt = this.last = h;
+    this.stage = this.echo.left = this.sought = 0;
+    this.nextCall = 4;
+    this.step = null;
+    this.region = this.somewhere(h);
+    this.tracks.lay(h.kind, h.at);
     this.doneFor = 0;
     const a = Math.random() * 6.283;
     this.shift.set(Math.cos(a), Math.sin(a)).multiplyScalar(70 + Math.random() * 60);
@@ -187,19 +209,35 @@ export class Wildlife extends THREE.Group {
   }
   stop() {
     this.hunt = null;
+    this.tracks.wipe();
     this.doneFor = 0;
   }
   /** Ein Tier ist fotografiert. Gibt zurück, ob es das gesuchte war. */
   caught(kind: Kind) {
     if (this.hunt?.kind !== kind) return false;
     this.hunt = null;
+    this.tracks.wipe();
     this.doneFor = 30;
     return true;
   }
-  /** Name der nächsten bekannten Gegend */
-  area(h: { at: THREE.Vector3 }) {
-    const near = this.world.places.filter((p) => p.find && p.k !== 'see').map((p) => ({ p, d: Math.hypot(p.x - h.at.x, p.z - h.at.z) })).sort((a, b) => a.d - b.d)[0];
-    return `${near.p.n}, ${Math.round(h.at.y / 50) * 50} m ü. M.`;
+
+  /** Ein bekannter Ort in der Umgebung, nicht gleich bei den Tieren */
+  private somewhere(h: Herd): { text: string; x: number; z: number } {
+    const named = ({ n, x, z }: { n: string; x: number; z: number }) => ({ text: `in der Gegend ${n}`, x, z });
+    const all = this.world.places.filter((p) => p.find && p.k !== 'see' && p.k !== 'gletscher').map((p) => ({ p, d: Math.hypot(p.x - h.at.x, p.z - h.at.z) })).sort((a, b) => a.d - b.d);
+    const fits = all.filter(({ d }) => d > 450 && d < REGION - 150);
+    // lieber ein Name auf ähnlicher Höhe als ein Dorf tief im Tal
+    const level = fits.filter(({ p }) => Math.abs(p.y - h.at.y) < 550);
+    if (level.length) return named(level[Math.floor(Math.random() * level.length)].p);
+    if (fits.length) return named(fits[Math.floor(Math.random() * fits.length)].p);
+    // abgelegen: Himmelsrichtung vom nächsten bekannten Ort aus
+    const { p } = all[0], a = Math.random() * 6.283, x = h.at.x + Math.cos(a) * 700, z = h.at.z + Math.sin(a) * 700;
+    const wind = ['nördlich', 'nordöstlich', 'östlich', 'südöstlich', 'südlich', 'südwestlich', 'westlich', 'nordwestlich'][(Math.round(Math.atan2(x - p.x, p.z - z) / (Math.PI / 4)) + 8) % 8];
+    return { text: `${wind} von ${p.n}`, x, z };
+  }
+  /** Lebensraum in Worten */
+  get habitat() {
+    return this.hunt ? { steinbock: 'Sie stehen weit oben bei steilen Felsen.', gaemse: 'Sie stehen an felsigen Hängen über dem Wald.', murmeltier: 'Sie wohnen auf offenen Alpwiesen.' }[this.hunt.kind] : '';
   }
 
   private get far() {
@@ -212,7 +250,13 @@ export class Wildlife extends THREE.Group {
   get title() {
     const h = this.hunt, d = this.far;
     if (!h) return this.doneFor > 0 && this.aiming ? 'Geschafft! Leg mit F die Kamera weg' : '';
-    if (!this.journey.onFoot) return d > 1000 ? `Flieg zu den ${TO[h.kind]}` : 'Lande mit E bei der Marke';
+    if (this.stage < 3) {
+      const { stage, journey } = this;
+      if (!stage) return journey.onFoot ? 'Noch keine Spur. Horch oder flieg weiter' : `Such ${NAMES[h.kind][1]} ${this.region!.text}`;
+      if (!journey.onFoot) return 'Lande in der Nähe und such Spuren';
+      return stage === 1 ? 'Such Spuren am Boden' : 'Folge den Spuren';
+    }
+    if (!this.journey.onFoot) return d > 1000 ? `Flieg zurück zu den ${TO[h.kind]}` : 'Lande mit E in der Nähe';
     if (h.fleeing > 0) return h.kind === 'murmeltier' ? 'Im Bau versteckt: geh weg und warte' : 'Geflüchtet: folge der Marke';
     if (this.aiming) return d > 130 ? 'Noch zu weit weg' : 'Zoome mit dem Mausrad, Leertaste löst aus';
     return d > 130 ? 'Geh zu Fuss zur Marke' : d > (h.kind === 'murmeltier' ? 32 : 55) ? 'Schleich mit C näher' : 'Drück F für die Kamera';
@@ -225,11 +269,12 @@ export class Wildlife extends THREE.Group {
     const h = this.hunt;
     if (!h) return '';
     if (this.journey.onFoot) return this.far < 130 && h.alarm > 0.45 && h.fleeing <= 0 ? 'Sie horchen auf. Bleib stehen oder schleiche.' : '';
-    return this.journey.mode === 'ride' && this.far < 260 && h.fleeing <= 0 ? 'Nicht zu nah, sonst flüchten die Tiere vor dem Adler.' : '';
+    return this.journey.mode === 'ride' && this.stage > 0 && this.far < 260 && h.fleeing <= 0 ? 'Nicht zu nah, sonst flüchten die Tiere vor dem Adler.' : '';
   }
-  get target(): { at: THREE.Vector3; text: string } | null {
+  get target(): { at: THREE.Vector3; text: string; call?: boolean } | null {
     const h = this.hunt;
     if (!h) return null;
+    if (this.stage < 3) return this.echo.left > 0 ? { at: this.echo.at, text: '«Pfiff»', call: true } : null;
     // im Anflug zeigt die Marke auf den Landeplatz, solange die Tiere dort leben
     if (!this.journey.onFoot && this.far < 1000 && h.at.distanceTo(h.home) < 60) return { at: this.pin.copy(h.spot).setY(h.spot.y + 3), text: 'Hier landen' };
     return { at: this.pin.copy(h.at).setY(h.at.y + 3), text: NAMES[h.kind][1] };
@@ -237,7 +282,9 @@ export class Wildlife extends THREE.Group {
   /** Auf dem Radar: nur ein Suchkreis, die Tiere sind nicht genau in der Mitte */
   get zone(): Zone | null {
     const h = this.hunt;
-    return h && { x: h.at.x + this.shift.x, z: h.at.z + this.shift.y, r: 230 };
+    if (!h || !this.stage) return null;
+    const k = [0, 2, 0.8, 0.8][this.stage];
+    return { x: h.at.x + this.shift.x * k, z: h.at.z + this.shift.y * k, r: [0, 420, 210, 210][this.stage] };
   }
   private readonly shift = new THREE.Vector2();
   get names() {
@@ -246,16 +293,57 @@ export class Wildlife extends THREE.Group {
   /** Punkte über den Köpfen der gesuchten Tiere, sobald man zu Fuss in der Nähe ist */
   get heads() {
     const h = this.hunt;
-    if (!h || !this.journey.onFoot || this.aiming || this.far > 420) return [];
+    if (!h || !this.journey.onFoot || this.aiming) return [];
+    if (this.stage === 2 && this.step) return [this.step];
+    if (this.stage < 3 || this.far > 420) return [];
     return h.beasts.filter((b) => b.a.visible).map((b) => b.a.position.clone().setY(b.a.position.y + b.a.tall));
   }
   private readonly pin = new THREE.Vector3();
+
+  /** Vom Hinweis zur Fährte: Pfiffe hören, Spuren finden, Tiere entdecken */
+  private seek(dt: number) {
+    const h = this.hunt, { journey, walker, flight, echo } = this;
+    echo.left -= dt;
+    if (!h || this.stage === 3) return;
+    if (!this.stage) this.sought += dt;
+    const foot = journey.onFoot, hero = foot ? journey.feet : flight.pos, d = this.far;
+    if ((this.nextCall -= dt) < 0) {
+      this.nextCall = 7 + Math.random() * 3;
+      const reach = WHISTLE[+foot] * patience(this.sought);
+      if (d < reach && h.fleeing <= 0) {
+        const near = d / reach, turn = Math.atan2(h.at.x - hero.x, -(h.at.z - hero.z)) - (foot ? walker.camYaw : flight.yaw);
+        this.sound.alarm(h.kind, 0.25 + 0.75 * (1 - near) ** 1.3, Math.sin(turn) * 0.85);
+        echo.ring(hero, h.at, 0.08 + 0.4 * near);
+        if (!this.stage) {
+          this.stage = 1;
+          this.sound.found();
+          journey.say('Ein Pfiff! Hier in der Nähe müssen sie sein.', 5);
+        }
+      }
+    }
+    if ((this.look -= dt) > 0) return;
+    this.look = 0.2;
+    if (h.fleeing <= 0 && h.at.distanceTo(this.tracks.home) > 60) this.tracks.lay(h.kind, h.at);
+    if (journey.mode !== 'foot') return;
+    const { d: off, next } = this.tracks.nearest(hero);
+    this.step = off < 70 ? next : null;
+    if (this.stage < 2 && off < 7) {
+      this.stage = 2;
+      this.sound.found();
+      journey.say('Frische Spuren! Sie führen zu den Tieren.', 5);
+    }
+    if (d < 135) {
+      this.stage = 3;
+      journey.say(`Da sind sie: ${NAMES[h.kind][1]}!`, 4);
+    }
+  }
 
   update(dt: number) {
     const { journey, flight, walker } = this;
     this.fled = Math.max(0, this.fled - dt);
     this.doneFor = Math.max(0, this.doneFor - dt);
     const hero = journey.onFoot ? journey.feet : flight.pos;
+    this.seek(dt);
     this.near = null;
     this.distance = Infinity;
     for (const h of this.herds) {
