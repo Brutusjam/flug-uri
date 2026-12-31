@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import type { Kind, Place, World } from './world';
 
-const TITLE: Record<Kind, string> = { peak: 'Gipfel', ort: 'Ortschaft', weiler: 'Weiler', tal: 'Tal', see: 'See', pass: 'Pass', gletscher: 'Gletscher' };
-const STEM: Record<Kind, number> = { peak: 42, ort: 58, weiler: 26, tal: 0, see: 0, pass: 26, gletscher: 0 };
-const LIFT: Record<Kind, number> = { peak: 4, ort: 12, weiler: 8, tal: 40, see: 2, pass: 4, gletscher: 10 };
+const TITLE: Record<Kind, string> = { peak: 'Gipfel', ort: 'Ortschaft', alp: 'Alp', tal: 'Tal', see: 'See', pass: 'Pass' };
+const STEM: Record<Kind, number> = { peak: 42, ort: 58, alp: 26, tal: 0, see: 0, pass: 26 };
+const LIFT: Record<Kind, number> = { peak: 4, ort: 12, alp: 10, tal: 40, see: 2, pass: 4 };
 /** Entdeckungsradius in Metern: waagrecht, senkrecht */
-const FIND: Record<Kind, [number, number]> = { peak: [800, 700], ort: [900, 1000], weiler: [0, 0], tal: [1300, 1500], see: [800, 900], pass: [650, 600], gletscher: [0, 0] };
+const FIND: Record<Kind, [number, number]> = { peak: [800, 700], ort: [900, 1000], alp: [500, 500], tal: [1300, 1500], see: [800, 900], pass: [650, 600] };
 const MAX = 30;
 
 interface Tag { place: Place; el: HTMLDivElement | null; w: number; h: number; shown: boolean; blocked: boolean; checked: number; found: boolean; at: THREE.Vector3 }
@@ -17,6 +17,8 @@ export class Labels {
   private readonly v = new THREE.Vector3();
   /** Dichter Nebel: wie nah am Auge, und bis zu welcher Höhe er die Namen verdeckt */
   mist = { deep: 0, top: -Infinity };
+  /** Diesen Namen soll man gerade selbst suchen, er bleibt verborgen */
+  secret = '';
   private clock = 0;
 
   constructor(private readonly root: HTMLElement, private readonly world: World, private readonly onFind: (title: string, name: string, detail: string) => void, private readonly roof: (x: number, z: number) => number) {
@@ -78,7 +80,7 @@ export class Labels {
     const cand: { t: Tag; x: number; y: number; p: number }[] = [];
     for (const t of this.tags) {
       const d = t.at.distanceTo(eye);
-      if (t.at.y < this.mist.top || (this.mist.deep > 0.5 && d > 150) || d > t.place.see * (t.shown ? 1.05 : 1)) { t.checked = -1; continue; }
+      if (t.place.n === this.secret || t.at.y < this.mist.top || (this.mist.deep > 0.5 && d > 150) || d > t.place.see * (t.shown ? 1.05 : 1)) { t.checked = -1; continue; }
       this.v.copy(t.at).project(cam);
       if (this.v.z > 1 || this.v.z < -1 || Math.abs(this.v.x) > 1.02 || Math.abs(this.v.y) > 1.02) continue;
       if (t.checked < 0 || this.clock - t.checked > 0.35) {
@@ -116,7 +118,7 @@ export class Labels {
     }
     // Entdecken
     for (const t of this.tags) {
-      if (!t.place.find || t.found) continue;
+      if (!t.place.find || t.found || t.place.n === this.secret) continue;
       const big = t.place.n === 'Urnersee' ? 2.2 : 1;
       const [r, v] = FIND[t.place.k];
       if (Math.hypot(t.at.x - hero.x, t.at.z - hero.z) < r * big && Math.abs(t.at.y - hero.y) < v * big) {

@@ -45,24 +45,24 @@ self.onmessage = async (ev: MessageEvent<GridJob>) => {
   });
 
   const shade = new Uint8Array(n * 4);
-  for (let j = 0, k = 0; j < h; j++)
+  const [west, east] = S;
+  for (let j = 0, k = 0; j < h; j++) {
+    const n1 = Math.max(0, j - 1) * w, s1 = Math.min(h - 1, j + 1) * w, n4 = Math.max(0, j - 4) * w, s4 = Math.min(h - 1, j + 4) * w;
+    // Horizont bilinear aus halber Auflösung
+    const v = Math.min(sh - 1.001, j / 2), b = v | 0, fv = v - b;
     for (let i = 0; i < w; i++, k++) {
-      const at = (a: number, b: number) => H[Math.max(0, Math.min(h - 1, j + b)) * w + Math.max(0, Math.min(w - 1, i + a))];
-      const gx = (0.4 * (at(1, 0) - at(-1, 0))) / (2 * step) + (0.6 * (at(4, 0) - at(-4, 0))) / (8 * step);
-      const gz = (0.4 * (at(0, 1) - at(0, -1))) / (2 * step) + (0.6 * (at(0, 4) - at(0, -4))) / (8 * step);
-      const l = 1 / Math.hypot(gx, 1, gz);
+      const row = k - i;
+      const gx = (0.4 * (H[row + Math.min(w - 1, i + 1)] - H[row + Math.max(0, i - 1)])) / (2 * step) + (0.6 * (H[row + Math.min(w - 1, i + 4)] - H[row + Math.max(0, i - 4)])) / (8 * step);
+      const gz = (0.4 * (H[s1 + i] - H[n1 + i])) / (2 * step) + (0.6 * (H[s4 + i] - H[n4 + i])) / (8 * step);
+      const l = 1 / Math.sqrt(gx * gx + 1 + gz * gz);
       shade[k * 4] = (-gx * l * 0.5 + 0.5) * 255;
       shade[k * 4 + 1] = (-gz * l * 0.5 + 0.5) * 255;
-      // Horizont bilinear aus halber Auflösung
-      const u = Math.min(sw - 1.001, i / 2);
-      const v = Math.min(sh - 1.001, j / 2);
-      const a = u | 0;
-      const b = v | 0;
-      const fu = u - a;
-      const fv = v - b;
-      const s = b * sw + a;
-      S.forEach((q, c) => (shade[k * 4 + 2 + c] = (q[s] * (1 - fu) + q[s + 1] * fu) * (1 - fv) + (q[s + sw] * (1 - fu) + q[s + sw + 1] * fu) * fv));
+      const u = Math.min(sw - 1.001, i / 2), a = u | 0, fu = u - a, s = b * sw + a;
+      const p = (1 - fu) * (1 - fv), q = fu * (1 - fv), r = (1 - fu) * fv, t = fu * fv;
+      shade[k * 4 + 2] = west[s] * p + west[s + 1] * q + west[s + sw] * r + west[s + sw + 1] * t;
+      shade[k * 4 + 3] = east[s] * p + east[s + 1] * q + east[s + sw] * r + east[s + sw + 1] * t;
     }
+  }
   const out: GridResult = { heights: H, shade };
   (self as unknown as Worker).postMessage(out, [H.buffer, shade.buffer]);
 };

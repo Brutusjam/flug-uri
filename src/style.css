@@ -24,9 +24,9 @@ body.photo #tags { visibility: hidden; }
 .tag.on { opacity: 1; }
 .name { font-weight: 800; font-size: 23px; letter-spacing: 0.01em; }
 .alt { font-size: 16px; color: #fdf3cf; }
-.weiler .name, .pass .name { font-size: 17px; font-weight: 500; }
+.alp .name, .pass .name { font-size: 17px; font-weight: 500; }
 .pass.gross .name { font-size: 24px; font-weight: 800; }
-.tal .name, .see .name, .gletscher .name { font: italic 600 25px/1.05 'Alegreya', serif; letter-spacing: 0.08em; }
+.tal .name, .see .name { font: italic 600 25px/1.05 'Alegreya', serif; letter-spacing: 0.08em; }
 .mark { display: block; width: 11px; height: 11px; margin: 6px 0 -3px; rotate: 45deg; background: rgba(30, 70, 80, 0.7); border: 2px solid var(--paper); box-shadow: 0 0 5px rgba(18, 46, 56, 0.7); transition: background 0.5s; }
 .got .mark, .mark.got { background: var(--gold); }
 .stem { position: absolute; top: calc(100% - 3px); width: 2px; background: linear-gradient(var(--paper), rgba(255, 253, 242, 0.35)); }

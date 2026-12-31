@@ -405,6 +405,7 @@ async function start() {
     if (playing) {
       weather.listen(cam.position.y, journey.riding);
       labels.mist = weather.mist;
+      labels.secret = milk.secret;
       labels.update(dt, cam, hero, innerWidth, innerHeight, toast.classList.contains('on'), !!quest().title);
       const note = journey.note || (flight.atEdge && journey.riding ? EDGE_NOTE : '') || quest().note || wild.note;
       if (note) hint.textContent = note;
