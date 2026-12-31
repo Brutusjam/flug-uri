@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { TriangleSoup, random, unit, type V3 } from './mesh';
-import { Sculpt, mixTo, smooth, type P3 } from './sculpt';
+import { Sculpt, curve, mixTo, smooth, type P3 } from './sculpt';
 import { common, shared } from './shaders';
 
 /** Gross genug, um ein Kind zu tragen: rund 15 m Spannweite */
@@ -51,7 +51,7 @@ function feathers(s: TriangleSoup) {
 }
 
 function build() {
-  const s = new TriangleSoup();
+  const s = new Sculpt();
   const up = vec(0, 1, 0);
   const feather = feathers(s);
 
@@ -67,18 +67,21 @@ function build() {
     for (let i = 0; i < 8; i++) { const t = i / 7; feather(on(wrist, hand, t * 0.85, 0.01, 0.01), fan(0.25 + t * 1.05, 0.06), up, 0.25 - 0.05 * t, 0.07, MID, BROWN, 0.04); }
     for (let i = 0; i < 14; i++) { const t = i / 13; feather(on(shoulder, wrist, t, 0.024, -0.005), vec((0.03 + 0.18 * t) * k, 0, 1), up, 0.14, 0.08, GOLD, MID, -0.08); }
     for (let i = 0; i < 7; i++) { const t = i / 6; feather(on(wrist, hand, t * 0.8, 0.022, -0.005), fan(0.2 + t, 0.03), up, 0.13, 0.065, GOLD, MID); }
-    // Flügelbug
-    for (const [a, b, r0, r1] of [[shoulder, wrist, 0.05, 0.034], [wrist, hand, 0.034, 0.012]] as [THREE.Vector3, THREE.Vector3, number, number][]) {
-      const d = b.clone().sub(a).normalize();
-      const x = new THREE.Vector3().crossVectors(d, up).normalize();
-      const y = new THREE.Vector3().crossVectors(x, d);
-      for (let i = 0; i < 16; i++) {
-        const [q0, q1] = [i, i + 1].map((j) => x.clone().multiplyScalar(Math.cos((j / 16) * 6.283)).addScaledVector(y, Math.sin((j / 16) * 6.283)));
-        const P = [a.clone().addScaledVector(q0, r0), a.clone().addScaledVector(q1, r0), b.clone().addScaledVector(q1, r1), b.clone().addScaledVector(q0, r1)].map(arr);
-        s.tri(P[0], P[1], P[2], arr(q0), arr(q1), arr(q1), mix(MID, GOLD, 0.35));
-        s.tri(P[0], P[2], P[3], arr(q0), arr(q1), arr(q0), mix(MID, GOLD, 0.35));
+    // Flügelbug: wächst aus der Schulter, vorne mit kleinen Deckfedern belegt
+    const bow: number[][] = [[0.01, 0.03, -0.13, 0.07], [0.11, 0.052, -0.165, 0.062], [0.34, 0.086, -0.248, 0.045], [0.58, 0.118, -0.325, 0.034], [0.76, 0.136, -0.272, 0.024], [0.92, 0.15, -0.2, 0.01]];
+    s.strand(bow.map(([x, y, z]) => [x * k, y, z] as P3), (t) => curve(bow, t)[3], (t) => curve(bow, t)[3] * 0.92, mix(MID, GOLD, 0.35), null, 40, 14);
+    for (let row = 4; row >= 0; row--)
+      for (let i = 0; i < 27; i++) {
+        const t = 0.1 + ((i + (row % 2) * 0.5) / 27) * 0.86, a = [-0.75, -0.08, 0.02, 0.6, 1.2][row];
+        const [x, y, z, r] = curve(bow, t), [x1, y1, z1] = curve(bow, t + 0.02);
+        const along = vec((x1 - x) * k, y1 - y, z1 - z).normalize();
+        const ahead = vec(0, 0, -1).addScaledVector(along, along.z).normalize(), high = new THREE.Vector3().crossVectors(along, ahead).multiplyScalar(k).normalize();
+        if (high.y < 0) high.negate();
+        const O = high.clone().multiplyScalar(Math.sin(a)).addScaledVector(ahead, Math.cos(a));
+        const over = high.clone().multiplyScalar(Math.cos(a)).addScaledVector(ahead, -Math.sin(a)).multiplyScalar(row < 2 ? -1 : 1);
+        const tone = mix(GOLD, MID, 0.25 + 0.3 * Math.abs(Math.sin(i * 7.3 + row * 2.1)) + (row < 2 ? 0.25 : 0));
+        feather(vec(x * k, y, z).addScaledVector(O, r * 0.97), along.multiplyScalar(0.75).add(over), O, 0.05 + r * 0.7, 0.026 + r * 0.42, tone, mix(tone, BROWN, 0.45), -0.1, 0.4);
       }
-    }
   }
   // Schwanz
   for (let i = -5; i <= 5; i++) { const a = (i / 5) * 0.52; feather(vec(Math.sin(a) * 0.05, -0.005 + 0.004 * (5 - Math.abs(i)), 0.26), vec(Math.sin(a), -0.05, Math.cos(a)), up, 0.4 - (0.03 * Math.abs(i)) / 5, 0.075, PALE, DARK, 0, 0.86); }
