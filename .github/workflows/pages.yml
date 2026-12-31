@@ -1,0 +1,54 @@
+# Stellt die App über GitHub Pages ins Internet: https://brutusjam.github.io/flug-uri/
+#
+# Läuft nur auf Wunsch (Actions > «App veröffentlichen» > Run workflow) und
+# einmal beim Übernehmen dieser Datei. Neue Arbeit an der App geht also nicht
+# von selbst online.
+name: App veröffentlichen
+
+on:
+  workflow_dispatch:
+    inputs:
+      stand:
+        description: Welcher Stand soll online gehen? (Branch oder Commit)
+        required: true
+        default: claude/uri-sued
+  push:
+    branches: [main]
+    paths: [.github/workflows/pages.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.stand || 'claude/uri-sued' }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  veroeffentlichen:
+    needs: bauen
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
