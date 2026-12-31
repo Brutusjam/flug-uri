@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Figure, figureMaterial, HIKERS } from './figure';
 import type { Flight } from './flight';
 import type { Journey } from './journey';
-import { random, TriangleSoup, type V3 } from './mesh';
+import { TriangleSoup, type V3 } from './mesh';
 import type { Zone } from './radar';
 import type { Sound } from './sound';
 import { Echo, patience } from './trace';
@@ -60,7 +60,7 @@ export class Lost extends THREE.Group {
   site: Site | null = null;
   onAgain = () => {};
   onDone: (title: string, name: string, detail: string) => void = () => {};
-  readonly sites: Site[] = [];
+  readonly sites: Site[];
   readonly hikers = HIKERS.map((look) => new Figure(look));
   private readonly post = new THREE.Mesh(signpost(), figureMaterial());
   private readonly lamp: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
@@ -112,31 +112,9 @@ void main() { float r = length(vP); if (r > 1.) discard; float halo = pow(1. - r
     this.lamp.renderOrder = 5;
     this.lamp.frustumCulled = false;
     this.add(...this.hikers, this.post, this.lamp);
-    this.settle();
+    const ground = (x: number, z: number) => new THREE.Vector3(x, world.height(x, z), z);
+    this.sites = world.sites.lost.map(([x, z, sx, sz, gx, gz]) => ({ at: ground(x, z), spot: ground(sx, sz), goal: ground(gx, gz), top: 0 }));
     this.put('gone');
-  }
-
-  /** Sucht Orte: eine Alpwiese im Nebel, daneben ein Landeplatz und weiter oben ein freier Platz an der Sonne. */
-  private settle() {
-    const rnd = random(4711), { near } = this.world, { journey } = this;
-    const ground = (x: number, z: number) => new THREE.Vector3(x, this.world.height(x, z), z);
-    for (let t = 0; t < 16000 && this.sites.length < 16; t++) {
-      const x = near.meta.x0 + 1500 + rnd() * (near.x1 - near.meta.x0 - 3000), z = near.meta.z0 + 1500 + rnd() * (near.z1 - near.meta.z0 - 3000);
-      const y = this.world.height(x, z);
-      if (y < 800 || y > 1850 || !journey.landable(x, z, 0.5)) continue;
-      if (this.sites.some((s) => Math.hypot(s.at.x - x, s.at.z - z) < 1100)) continue;
-      const at = ground(x, z);
-      let goal: THREE.Vector3 | null = null;
-      for (let r = 140; r <= 400 && !goal; r += 20)
-        for (let i = 0; i < 20 && !goal; i++) {
-          const p = ground(x + Math.cos(i * 0.314) * r, z + Math.sin(i * 0.314) * r);
-          if (p.y - y > 74 && p.y - y < 115 && journey.landable(p.x, p.z, 0.45) && journey.walkable(p.x, p.z, at)) goal = p;
-        }
-      if (!goal) continue;
-      const top = goal.y - 28;
-      const spot = journey.search(x, z, 150, 250, 0.45, (px, pz) => this.world.height(px, pz) < top - 38 && journey.walkable(px, pz, at) && journey.walkable(x, z, ground(px, pz)));
-      if (spot) this.sites.push({ at, spot, goal, top });
-    }
   }
 
   private put(state: Lost['state']) {
@@ -186,9 +164,13 @@ void main() { float r = length(vP); if (r > 1.) discard; float halo = pow(1. - r
   }
 
   /** Wählt einen neuen Ort, legt den Nebel darüber und gibt den Ort zurück. */
-  start() {
+  async start() {
     const fits = this.sites.filter((s) => s !== this.last);
     const site = fits[Math.floor(Math.random() * fits.length)];
+    const { world } = this;
+    await world.near.load(site.at.x, site.at.z, 1000);
+    for (const p of [site.at, site.spot, site.goal]) p.y = world.height(p.x, p.z);
+    site.top = site.goal.y - 28;
     this.plan(site.at);
     this.active = true;
     this.site = this.last = site;

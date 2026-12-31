@@ -31,7 +31,7 @@ export class Labels {
     if (t.el) return t.el;
     const { place: p } = t;
     const el = document.createElement('div');
-    el.className = `tag ${p.k}${p.find ? ' find' : ''}`;
+    el.className = `tag ${p.k}${p.find ? ' find' : ''}${p.k === 'pass' && p.see > 5000 ? ' gross' : ''}`;
     const name = document.createElement('span');
     name.className = 'name';
     name.textContent = p.n;

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import TerrainWorker from './terrain.worker?worker';
 import type { GridJob, GridMeta, GridResult } from './terrain.worker';
+import { Near, type RegionMeta, type TileMeta } from './near';
+import type { TileData } from './tile.worker';
 
 export type Kind = 'peak' | 'ort' | 'weiler' | 'tal' | 'see' | 'pass' | 'gletscher';
 export interface Place { n: string; k: Kind; x: number; y: number; z: number; see: number; find?: 1 }
@@ -19,7 +21,7 @@ export class Grid {
   readonly heightTex: THREE.DataTexture;
   readonly shadeTex: THREE.DataTexture;
   readonly maskTex: THREE.Texture;
-  private readonly mask: Uint8ClampedArray;
+  readonly mask: Uint8ClampedArray;
   private readonly mw: number;
   private readonly mh: number;
 
@@ -76,12 +78,9 @@ export class Grid {
     return far + (1 - a) * (below - far) + (1 - b) * (right - far);
   }
 
-  /** 0 = im Schatten der Berge, 1 = in der Sonne */
-  sunlit(x: number, z: number) {
-    const { w, h, step, x0, z0 } = this.meta;
-    const i = Math.max(0, Math.min(w - 1, ((x - x0) / step) | 0));
-    const j = Math.max(0, Math.min(h - 1, ((z - z0) / step) | 0));
-    const k = (j * w + i) * 4, high = ((this.shade[k + 2] * (1 - LIGHT.side) + this.shade[k + 3] * LIGHT.side) / 255) * (Math.PI / 2);
+  /** 0 = im Schatten der Berge, 1 = in der Sonne; aus der Höhe des Horizonts */
+  sunny([west, east]: [number, number]) {
+    const high = (west * (1 - LIGHT.side) + east * LIGHT.side) * (Math.PI / 2);
     return Math.max(0, Math.min(1, (LIGHT.el - high + 0.013) / 0.04));
   }
 
@@ -117,22 +116,31 @@ export function onSquare(x: number, z: number, edge = 0): [number, number] | nul
 }
 
 /** Ebnet das Gelände unter dem Platz ein. */
-function level(meta: GridMeta, heights: Float32Array) {
-  const at = (v: number, o: number) => Math.floor((v - o) / meta.step);
-  for (let j = at(SQUARE.z - 20, meta.z0); j <= at(SQUARE.z + 20, meta.z0); j++)
-    for (let i = at(SQUARE.x - 20, meta.x0); i <= at(SQUARE.x + 20, meta.x0); i++)
-      if (onSquare(meta.x0 + (i + 0.5) * meta.step, meta.z0 + (j + 0.5) * meta.step, 6)) heights[j * meta.w + i] = SQUARE.level;
+function level({ cells, pad, step }: TileMeta, x0: number, z0: number, { heights }: TileData) {
+  const side = cells * step, W = cells + 2 * pad;
+  if (SQUARE.x < x0 - 60 || SQUARE.z < z0 - 60 || SQUARE.x > x0 + side + 60 || SQUARE.z > z0 + side + 60) return;
+  const at = (v: number, o: number) => Math.floor((v - o) / step) + pad, clip = (v: number) => Math.max(0, Math.min(W - 1, v));
+  for (let j = clip(at(SQUARE.z - 20, z0)); j <= clip(at(SQUARE.z + 20, z0)); j++)
+    for (let i = clip(at(SQUARE.x - 20, x0)); i <= clip(at(SQUARE.x + 20, x0)); i++)
+      if (onSquare(x0 + (i - pad + 0.5) * step, z0 + (j - pad + 0.5) * step, 6)) heights[j * W + i] = SQUARE.level;
 }
 
+/** Tiergruppen: Art, Ort, Landeplatz. Wanderer: Ort, Landeplatz, Ziel an der Sonne. Vorab gesucht mit `survey.ts`. */
+export interface Sites { herds: [number, number, number, number, number][]; lost: [number, number, number, number, number, number][] }
+/** Zahlen je Haus: x, z, Breite, Tiefe, Höhe, Drehung, Kirche, Boden, tiefste Ecke */
+export const HOUSE = 9;
+
 export class World {
-  constructor(readonly near: Grid, readonly far: Grid, readonly places: Place[], readonly houses: Float32Array, readonly ways: Int32Array, readonly monument: ArrayBuffer) {}
+  constructor(readonly near: Near, readonly mid: Grid, readonly far: Grid, readonly places: Place[], readonly houses: Float32Array, readonly ways: Int32Array, readonly monument: ArrayBuffer, readonly sites: Sites) {}
   height(x: number, z: number) {
-    if (!this.near.contains(x, z, 10)) return this.far.height(x, z);
+    if (!this.near.box(x, z, 40)) return this.far.height(x, z);
     const p = onSquare(x, z);
     if (!p) return this.near.height(x, z);
     const raised = (p[1] > -8.75 && p[1] < -3.6 && Math.abs(p[0]) < 5.67) || (p[1] < 4.2 && p[1] > -8.75 && Math.abs(p[0]) < 4.3);
     return SQUARE.level + PAVED + (raised ? STEP : 0);
   }
+  /** Gletscher */
+  ice(x: number, z: number) { return this.far.cover(x, z)[2] > 110; }
 }
 
 const url = (f: string) => new URL(`data/${f}`, document.baseURI).href;
@@ -161,21 +169,27 @@ function runWorker(job: GridJob) {
 export async function loadWorld(progress: (done: number) => void): Promise<World> {
   let done = 0;
   const step = <T>(p: Promise<T>) => p.then((v) => { progress(++done / 6); return v; });
-  const r = await fetch(url('world.json'));
-  if (!r.ok) throw new Error('world.json fehlt');
-  const info = (await r.json()) as { near: GridMeta; far: GridMeta; places: Place[] };
+  const json = async (file: string) => {
+    const r = await fetch(url(file));
+    if (!r.ok) throw new Error(`${file} fehlt`);
+    return r.json();
+  };
+  const info = (await json('world.json')) as { mid: GridMeta; far: GridMeta; tiles: TileMeta; region: RegionMeta; places: Place[] };
   progress(++done / 6);
   const sides: [number, number][] = [SUN, DAWN].map((v) => [v.x / Math.hypot(v.x, v.z), v.z / Math.hypot(v.x, v.z)]);
-  const [near, far, nm, fm, nw, houses, ways, monument] = await Promise.all([
-    step(runWorker({ meta: info.near, url: url('near.bin'), sides })),
+  const [mid, far, mm, fm, mw, rim, houses, ways, monument, sites] = await Promise.all([
+    step(runWorker({ meta: info.mid, url: url('mid.bin'), sides })),
     step(runWorker({ meta: info.far, url: url('far.bin'), sides })),
-    step(loadBitmap('near-mask.png')),
+    step(loadBitmap('mid-mask.png')),
     loadBitmap('far-mask.png'),
-    loadBitmap('near-water.png'),
+    loadBitmap('mid-water.png'),
+    unzipped('region.bin'),
     step(unzipped('houses.bin')),
     unzipped('ways.bin'),
     unzipped('tell.bin'),
+    json('sites.json'),
   ]);
-  level(info.near, near.heights);
-  return new World(new Grid(info.near, near.heights, near.shade, nm, nw), new Grid(info.far, far.heights, far.shade, fm), info.places, new Float32Array(houses), new Int32Array(ways), monument);
+  const rough = new Grid(info.mid, mid.heights, mid.shade, mm, mw);
+  const near = new Near(info.tiles, rough, sides, info.region, new Int8Array(rim), url, (x0, z0, t) => level(info.tiles, x0, z0, t));
+  return new World(near, rough, new Grid(info.far, far.heights, far.shade, fm), info.places, new Float32Array(houses), new Int32Array(ways), monument, sites as Sites);
 }

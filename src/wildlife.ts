@@ -19,10 +19,10 @@ const TO: Record<Kind, string> = { steinbock: 'Steinböcken', gaemse: 'Gämsen',
 
 interface Rule { count: number; size: number; low: number; high: number; flat: number; rock: number; ear: number }
 /** Anzahl Gruppen, Tiere je Gruppe, Höhenlage, Hangneigung, Fels in der Nähe, Hörweite im Verhältnis */
-const RULES: Record<Kind, Rule> = {
-  steinbock: { count: 9, size: 5, low: 1750, high: 2700, flat: 0.75, rock: 1.25, ear: 1 },
-  gaemse: { count: 10, size: 5, low: 1250, high: 2250, flat: 0.75, rock: 1.05, ear: 1.1 },
-  murmeltier: { count: 11, size: 4, low: 1400, high: 2300, flat: 0.45, rock: 0, ear: 0.75 },
+export const RULES: Record<Kind, Rule> = {
+  steinbock: { count: 18, size: 5, low: 1750, high: 2700, flat: 0.75, rock: 1.25, ear: 1 },
+  gaemse: { count: 20, size: 5, low: 1250, high: 2250, flat: 0.75, rock: 1.05, ear: 1.1 },
+  murmeltier: { count: 22, size: 4, low: 1400, high: 2300, flat: 0.45, rock: 0, ear: 0.75 },
 };
 /** So weit reicht die Aufmerksamkeit der Tiere in Metern */
 const HEARD = { still: 9, sneak: 17, walk: 44, run: 95 };
@@ -72,59 +72,37 @@ export class Wildlife extends THREE.Group {
     this.tracks = new Tracks(world, walker);
     this.add(this.tracks);
     this.mound.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(this.mound.geometry.attributes.position.count * 3).map((_, i) => [0.5, 0.39, 0.26][i % 3]), 3));
-    this.settle();
-  }
-
-  private ok(kind: Kind, x: number, z: number) {
-    const r = RULES[kind], { world, walker } = this;
-    if (!world.near.contains(x, z, 900) || world.near.cover(x, z)[0] > 60) return false;
-    const y = world.height(x, z);
-    return y > r.low && y < r.high && walker.slope(x, z) < r.flat && !walker.water(x, z);
-  }
-
-  /** Verteilt die Gruppen im Gebiet, jede mit einem Landeplatz, von dem man hingehen kann. */
-  private settle() {
-    const rnd = random(1291);
-    const { near } = this.world;
-    for (const kind of ['steinbock', 'gaemse', 'murmeltier'] as Kind[]) {
-      const rule = RULES[kind];
-      let left = rule.count;
-      for (let t = 0; t < 14000 && left; t++) {
-        const x = near.meta.x0 + 900 + rnd() * (near.x1 - near.meta.x0 - 1800), z = near.meta.z0 + 900 + rnd() * (near.z1 - near.meta.z0 - 1800);
-        if (!this.ok(kind, x, z)) continue;
-        let good = 0, rock = 0;
-        for (let i = 0; i < 12; i++) {
-          const c = Math.cos(i * 0.524), s = Math.sin(i * 0.524);
-          if (this.ok(kind, x + c * 14, z + s * 14)) good++;
-          rock = Math.max(rock, this.walker.slope(x + c * 45, z + s * 45), this.walker.slope(x + c * 80, z + s * 80));
-        }
-        if (good < 9 || rock < rule.rock) continue;
-        if (this.herds.some((h) => Math.hypot(h.at.x - x, h.at.z - z) < (h.kind === kind ? 1500 : 650))) continue;
-        const spot = this.journey.search(x, z, 150, 330, 0.55, (px, pz) => this.journey.walkable(px, pz, new THREE.Vector3(x, 0, z)));
-        if (!spot) continue;
-        this.found(kind, x, z, rnd, spot);
-        left--;
-      }
+    const kinds = Object.keys(RULES) as Kind[], H = (x: number, z: number) => new THREE.Vector3(x, world.height(x, z), z);
+    for (const [k, x, z, sx, sz] of world.sites.herds) {
+      const group = new THREE.Group();
+      group.visible = false;
+      this.add(group);
+      this.herds.push({ kind: kinds[k], at: H(x, z), home: H(x, z), spot: H(sx, sz), beasts: [], group, alarm: 0, fleeing: 0, whistled: false });
     }
   }
 
-  private found(kind: Kind, x: number, z: number, rnd: () => number, spot: THREE.Vector3) {
-    const rule = RULES[kind];
-    const group = new THREE.Group();
-    group.visible = false;
-    this.add(group);
-    const at = new THREE.Vector3(x, this.world.height(x, z), z);
-    const herd: Herd = { kind, at, home: at.clone(), spot, beasts: [], group, alarm: 0, fleeing: 0, whistled: false };
+  /** Kann hier eine Gruppe stehen? */
+  ok(kind: Kind, x: number, z: number) {
+    const r = RULES[kind], { world, walker } = this;
+    if (!world.near.contains(x, z, 900) || world.near.cover(x, z)[0] > 60) return false;
+    const y = world.height(x, z);
+    return y > r.low && y < r.high && walker.slope(x, z) < r.flat && !walker.water(x, z) && !world.ice(x, z);
+  }
+
+  /** Stellt die Tiere auf, sobald das Gelände hier fein geladen ist */
+  private wake(h: Herd) {
+    const { kind, group } = h, rule = RULES[kind], rnd = random(1291 + this.herds.indexOf(h)), H = (px: number, pz: number) => this.world.height(px, pz);
+    for (const p of [h.at, h.home, h.spot]) p.y = H(p.x, p.z);
     const n = rule.size + Math.floor(rnd() * 3);
     for (let i = 0; i < n; i++) {
       const a = new Animal(kind, i % 2 === 0);
-      const [bx, bz] = this.around(herd, 12, rnd);
+      const [bx, bz] = this.around(h, 12, rnd);
       const hole = new THREE.Vector2(bx, bz);
-      herd.beasts.push({ a, x: bx, z: bz, tx: bx, tz: bz, yaw: rnd() * 6.28, wait: rnd() * 8, hole, hidden: 0 });
+      h.beasts.push({ a, x: bx, z: bz, tx: bx, tz: bz, yaw: rnd() * 6.28, wait: rnd() * 8, hole, hidden: 0 });
       group.add(a);
       if (kind === 'murmeltier') {
         const m = this.mound.clone();
-        const mz = bz + 0.45, H = (px: number, pz: number) => this.world.height(px, pz);
+        const mz = bz + 0.45;
         m.position.set(bx, H(bx, mz) - 0.04, mz);
         // liegt am Hang an
         m.quaternion.setFromUnitVectors(m.up, new THREE.Vector3(H(bx - 0.5, mz) - H(bx + 0.5, mz), 1, H(bx, mz - 0.5) - H(bx, mz + 0.5)).normalize());
@@ -132,7 +110,6 @@ export class Wildlife extends THREE.Group {
         group.add(m);
       }
     }
-    this.herds.push(herd);
   }
 
   private around(h: Herd, r: number, rnd = Math.random): [number, number] {
@@ -190,9 +167,11 @@ export class Wildlife extends THREE.Group {
   private doneFor = 0;
 
   /** Wählt eine Gruppe; ohne Tierart zuerst eine, die im Tierbuch fehlt. */
-  start(kind: Kind | null, missing: Kind[]) {
+  async start(kind: Kind | null, missing: Kind[]) {
     const fits = this.herds.filter((h) => h !== this.last && (kind ? h.kind === kind : !missing.length || missing.includes(h.kind)));
     const h = fits[Math.floor(Math.random() * fits.length)] ?? this.herds[0];
+    await this.world.near.load(h.at.x, h.at.z, 900);
+    if (!h.beasts.length) this.wake(h);
     h.at.copy(h.home);
     h.alarm = h.fleeing = 0;
     for (const b of h.beasts) { b.x = b.tx = b.hole.x; b.z = b.tz = b.hole.y; }
@@ -356,6 +335,10 @@ export class Wildlife extends THREE.Group {
       const d = h.at.distanceTo(hero);
       h.group.visible = d < SHOW;
       if (d > SHOW) { h.alarm = 0; h.fleeing = 0; continue; }
+      if (!h.beasts.length) {
+        if (!this.world.near.ready(h.at.x, h.at.z)) continue;
+        this.wake(h);
+      }
       const ear = RULES[h.kind].ear;
       let rise = 0, why = '';
       // hoch kreisend stört er nicht, im Tiefflug, beim Landen und Abholen schon

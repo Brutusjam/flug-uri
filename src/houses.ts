@@ -3,7 +3,7 @@ import { BARN, BAY, BAY_ROUND, FARM, HALL, HomeDetails, TOWN } from './homes';
 import { isLandmark } from './landmarks';
 import { TriangleSoup, instanced, random, unit, type V3 } from './mesh';
 import { common, shared } from './shaders';
-import { SQUARE, type World } from './world';
+import { HOUSE, SQUARE, type World } from './world';
 
 const CHUNK = 1280;
 const REACH = 11000;
@@ -169,7 +169,7 @@ void main() {
     const H = world.houses;
     // Wie viele Nachbarn hat ein Haus? Daraus ergibt sich Dorf oder Einzelhof
     const crowd = new Map<string, number[]>();
-    for (let i = 0; i < H.length; i += 7) {
+    for (let i = 0; i < H.length; i += HOUSE) {
       const k = `${Math.floor(H[i] / 60)},${Math.floor(H[i + 1] / 60)}`, l = crowd.get(k);
       if (l) l.push(i);
       else crowd.set(k, [i]);
@@ -180,13 +180,10 @@ void main() {
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const k of crowd.get(`${i + a},${j + b}`) ?? []) if (Math.hypot(H[k] - x, H[k + 1] - z) < 60) n++;
       return n;
     };
-    for (let i = 0; i < H.length; i += 7) {
-      const [x, z, w0, d0, h0, a, church] = H.subarray(i, i + 7);
+    for (let i = 0; i < H.length; i += HOUSE) {
+      const [x, z, w0, d0, h0, a, church, ground, low] = H.subarray(i, i + HOUSE);
       const w = w0 * 1.12, d = d0 * 1.12, h = h0 * 1.25;
       // am Hang reicht das Haus bis zur tiefsten Ecke hinunter
-      const ground = world.near.height(x, z);
-      let low = ground;
-      for (const u of [-0.5, 0.5]) for (const v of [-0.5, 0.5]) low = Math.min(low, world.near.height(x + Math.cos(a) * u * w + Math.sin(a) * v * d, z - Math.sin(a) * u * w + Math.cos(a) * v * d));
       const base = Math.max(low, ground - 8) - 0.4;
       const cellar = ground - base;
       const [west, east] = world.near.horizon(x, z), sun = Math.round(west * 255) * 256 + Math.round(east * 255);

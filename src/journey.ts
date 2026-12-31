@@ -66,7 +66,7 @@ export class Journey {
   get note() {
     if (this.messageFor > 0) return this.message;
     if (this.mode !== 'foot') return '';
-    return { '': '', steil: 'Hier ist es zu steil.', wasser: 'Hier ist das Wasser zu tief.', rand: 'Hier endet das Gebiet der ersten Etappe.' }[this.walker.blocked];
+    return { '': '', steil: 'Hier ist es zu steil.', wasser: 'Hier ist das Wasser zu tief.', rand: 'Hier endet das Gebiet.' }[this.walker.blocked];
   }
   /** Taste und Text der möglichen Aktion */
   get offer(): [string, string] {
@@ -121,11 +121,11 @@ export class Journey {
    */
   depart(to: THREE.Vector3, near: number, far: number, above = 0, ok = (_x: number, _z: number) => true) {
     this.reset();
-    const { world, flight } = this, { meta, x1, z1 } = world.near;
+    const { world, flight } = this;
     let best = -Infinity;
     for (let t = 0, tried = 0; t < 1500 && tried < 60; t++) {
-      const x = meta.x0 + Math.random() * (x1 - meta.x0), z = meta.z0 + Math.random() * (z1 - meta.z0), d = Math.hypot(x - to.x, z - to.z);
-      if (d < near || d > far || !world.near.contains(x, z, EDGE + 300) || !ok(x, z)) continue;
+      const way = Math.random() * 6.283, d = near + Math.random() * (far - near), x = to.x + Math.cos(way) * d, z = to.z + Math.sin(way) * d;
+      if (!world.near.contains(x, z, EDGE + 300) || !ok(x, z)) continue;
       tried++;
       const y = Math.min(3700, Math.max(above, world.height(x, z) + 280));
       // verdeckt ein Berg das Ziel, umso besser

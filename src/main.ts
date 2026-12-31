@@ -6,7 +6,7 @@ import { Beacon } from './beacon';
 import { Chart } from './map';
 import { Menu, type Page } from './menu';
 import { choices, read, store } from './store';
-import { Controls, Flight } from './flight';
+import { Controls, Flight, START } from './flight';
 import { Grass } from './grass';
 import { Houses } from './houses';
 import { Journey } from './journey';
@@ -23,7 +23,7 @@ import { Splash } from './splash';
 import { Terrain } from './terrain';
 import { Trees } from './trees';
 import { Walker } from './walk';
-import { Landmarks } from './landmarks';
+import { Landmarks, SITES } from './landmarks';
 import { Bolt, Downfall } from './downfall';
 import { Weather } from './weather';
 import { REGION, Wildlife } from './wildlife';
@@ -51,6 +51,11 @@ async function start() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // die Shader liefern fertige Bildschirmfarben
   const world = await loadWorld((f) => (go.textContent = `Uri wird geladen … ${Math.round(f * 100)} %`));
+
+  const { near } = world;
+  near.bind(renderer);
+  await Promise.all([...SITES.map((s) => near.load(s.x, s.z, 60)), near.load(START.x, START.z, 2700)]);
+  near.pins = [];
 
   const scene = new THREE.Scene();
   const terrain = new Terrain(world);
@@ -297,6 +302,7 @@ async function start() {
     const goal = rescue.active ? rescue.target : lost.active ? lost.target : wild.target;
     beacon.show(dt, cam.position, photo.on || !goal || ('call' in goal && goal.call) ? null : goal.at, wild.heads);
     grass.graze(wild.near && wild.distance < 400 ? wild.near.at : null);
+    near.follow(hero.x, hero.z, budget > 2 ? 8 : 1);
     terrain.update(cam.position, frustum);
     houses.update(cam.position, frustum);
     const missing = trees.update(cam.position, frustum, budget);
@@ -306,13 +312,18 @@ async function start() {
   };
 
   follow(0, true);
-  while (draw(0, 24) > 0) await new Promise((r) => setTimeout(r));
+  /** Zeichnet, bis Gelände und Bäume rund um die Figur bereit sind, höchstens `ms` lang */
+  const settle = async (ms: number) => {
+    const end = performance.now() + ms;
+    while ((draw(0, 24) > 0 || !near.settled(hero.x, hero.z)) && performance.now() < end) await new Promise((r) => setTimeout(r));
+  };
+  await settle(20000);
 
   let last = performance.now();
   let hudAt = 0;
   let offered = '',  keysTimer = 0;
   const act = $('act'), keys = $('keys');
-  const EDGE_NOTE = 'Hier endet das Gebiet der ersten Etappe, der Adler kehrt um.';
+  const EDGE_NOTE = 'Hier endet das Gebiet, der Adler kehrt um.';
   type Mode = 'air' | 'foot' | 'photo';
   let keyMode: Mode = 'air';
   const KEYS: Record<Mode, [string[], string][]> = {
@@ -432,19 +443,19 @@ async function start() {
     wild.stop();
     lost.stop();
     journey.reset();
-    if (task === 'rettung') journey.depart(rescue.start(), 2300, 5500, 760, rescue.overLake);
+    near.pins = [];
+    if (task === 'rettung') journey.depart(await rescue.start(), 2300, 5500, 760, rescue.overLake);
     if (task === 'tiere') {
-      const herd = wild.start(kind, photo.missing);
+      const herd = await wild.start(kind, photo.missing);
       journey.depart(herd.at, 3000, 7000);
       journey.say(`Gesucht: ${wild.names} ${wild.region!.text}. ${wild.habitat}`, 11);
     }
     if (task === 'nebel') {
-      const site = lost.start();
+      const site = await lost.start();
       journey.depart(site.at, 2600, 6000, site.top + 220);
     }
     follow(0, true);
-    // Bäume rund um den neuen Ort laden, höchstens gut eine Sekunde lang
-    for (let i = 0; i < 45 && draw(0, 24) > 0; i++) await new Promise((r) => setTimeout(r));
+    await settle(2500);
   };
   const status = () => {
     if (menu.running?.task === 'tiere') return wild.hunt ? `Gesucht: ${wild.names} ${wild.region!.text}. ${wild.habitat}` : 'Fotografiert! Such gleich die nächste Gruppe.';
@@ -456,9 +467,10 @@ async function start() {
     if (page === 'tierbuch') photo.fill($('pages'));
     if (page !== 'karte') return;
     const goal = rescue.active && (rescue.seen || rescue.state === 'carry') ? rescue.target : null, h = wild.hunt, search = lost.state === 'search', zone = search ? lost.zone : null;
-    const at = chart.draw({ x: hero.x, z: hero.z, yaw: journey.onFoot ? walker.yaw : flight.yaw }, h ? (wild.zone ? { ...wild.zone, text: wild.names } : { x: wild.region!.x, z: wild.region!.z, r: REGION, text: `Hier leben ${wild.names}` }) : search ? zone && { ...zone, text: 'Suchgebiet' } : lost.target ? { x: lost.target.at.x, z: lost.target.at.z, r: 120, text: lost.target.text } : goal ? { x: goal.at.x, z: goal.at.z, r: 160, text: goal.text } : null, search ? lost.route : [], lost.active ? [lost.region] : []);
+    const [ax, ay] = chart.draw({ x: hero.x, z: hero.z, yaw: journey.onFoot ? walker.yaw : flight.yaw }, h ? (wild.zone ? { ...wild.zone, text: wild.names } : { x: wild.region!.x, z: wild.region!.z, r: REGION, text: `Hier leben ${wild.names}` }) : search ? zone && { ...zone, text: 'Suchgebiet' } : lost.target ? { x: lost.target.at.x, z: lost.target.at.z, r: 120, text: lost.target.text } : goal ? { x: goal.at.x, z: goal.at.z, r: 160, text: goal.text } : null, search ? lost.route : [], lost.active ? [lost.region] : []);
     const roll = $('roll');
-    roll.scrollTop = at * roll.scrollHeight - roll.clientHeight / 2;
+    roll.scrollTop = ay * roll.scrollHeight - roll.clientHeight / 2;
+    roll.scrollLeft = ax * roll.scrollWidth - roll.clientWidth / 2;
   };
   let starting = false;
   menu.onStart = async (fresh) => {
@@ -509,7 +521,7 @@ async function start() {
     if (e.code === 'KeyM') journey.say(sound.toggle() ? 'Ton ein' : 'Ton aus');
     if (e.code === 'KeyR') again();
   });
-  if (import.meta.env.DEV) Object.assign(window, { uri: { radar, menu, lost, beacon, chart, begin, weather, bolt, wild, photo, rescue, sound, journey, walker, houses, trees, get girl() { return rider.figure; }, grass, setLean, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
+  if (import.meta.env.DEV) Object.assign(window, { uri: { survey: (only?: (x: number, z: number) => boolean, share?: number) => import('./survey').then((m) => m.survey(world, walker, journey, wild, only, share)), near, terrain, radar, menu, lost, beacon, chart, begin, weather, bolt, wild, photo, rescue, sound, journey, walker, houses, trees, get girl() { return rider.figure; }, grass, setLean, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 

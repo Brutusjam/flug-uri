@@ -75,7 +75,9 @@ class Layer extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMateri
           tShade: { value: world.near.shadeTex },
           tMask: { value: world.near.maskTex },
           uGrid: { value: new THREE.Vector4(meta.x0, meta.z0, meta.step, 0) },
-          uSize: { value: new THREE.Vector2(meta.w * meta.step, meta.h * meta.step) },
+          uSize: { value: new THREE.Vector2(world.near.size * meta.step, world.near.size * meta.step) },
+          tIce: { value: world.far.maskTex },
+          uIce: { value: new THREE.Vector4(world.far.meta.x0, world.far.meta.z0, world.far.meta.w * world.far.meta.step, world.far.meta.h * world.far.meta.step) },
           uFocus: { value: new THREE.Vector3() },
           uNear: { value: new THREE.Vector3() },
           uFeet: { value: new THREE.Vector3(0, -1e4, 0) },
@@ -87,7 +89,8 @@ class Layer extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMateri
 attribute vec2 cell;
 attribute float bloom;
 uniform highp sampler2D tHeight;
-uniform sampler2D tShade, tMask, tDetail;
+uniform sampler2D tShade, tMask, tDetail, tIce;
+uniform vec4 uIce;
 uniform vec4 uGrid, uDetail;
 uniform vec2 uSize;
 uniform vec3 uFocus, uNear, uFeet, uGrazed;
@@ -97,11 +100,11 @@ float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33
 float ground(vec2 p) {
   float y;
   vec2 k = (p - uGrid.xy) / uGrid.z - .5;
-  ivec2 i = ivec2(floor(k));
+  ivec2 i = ivec2(floor(k)), n = textureSize(tHeight, 0);
   vec2 f = fract(k);
-  float r = texelFetch(tHeight, i + ivec2(1, 0), 0).r, b = texelFetch(tHeight, i + ivec2(0, 1), 0).r;
-  if (f.x + f.y <= 1.) { float a = texelFetch(tHeight, i, 0).r; y = a + f.x * (r - a) + f.y * (b - a); }
-  else { float d = texelFetch(tHeight, i + 1, 0).r; y = d + (1. - f.x) * (b - d) + (1. - f.y) * (r - d); }
+  float r = texelFetch(tHeight, (i + ivec2(1, 0)) % n, 0).r, b = texelFetch(tHeight, (i + ivec2(0, 1)) % n, 0).r;
+  if (f.x + f.y <= 1.) { float a = texelFetch(tHeight, i % n, 0).r; y = a + f.x * (r - a) + f.y * (b - a); }
+  else { float d = texelFetch(tHeight, (i + 1) % n, 0).r; y = d + (1. - f.x) * (b - d) + (1. - f.y) * (r - d); }
   return y;
 }
 void main() {
@@ -118,6 +121,7 @@ void main() {
   if (size <= 0.) return;
   vec2 uv = (p - uGrid.xy) / uSize;
   vec4 m = textureLod(tMask, uv, 0.);
+  if (textureLod(tIce, (p - uIce.xy) / uIce.zw, 0.).b > .35) return; // Gletscher
   vec4 sh = textureLod(tShade, uv, 0.);
   vec2 n = sh.xy * 2. - 1.;
   float up = sqrt(max(.02, 1. - dot(n, n)));

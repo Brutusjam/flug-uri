@@ -106,12 +106,13 @@ export class Rescue extends THREE.Group {
       this.add(mesh);
     }
     // Stellen im See mit genug Wasser rundherum
-    const { near } = world;
-    for (let x = near.meta.x0 + 900; x < near.x1 - 900; x += 130)
-      for (let z = near.meta.z0 + 900; z < near.z1 - 900; z += 130) {
-        let ok = this.lake(x, z);
-        for (let i = 0; i < 12 && ok; i++) ok = this.lake(x + Math.cos(i * 0.524) * 110, z + Math.sin(i * 0.524) * 110);
-        if (ok) this.spots.push(new THREE.Vector2(x, z));
+    const { mid } = world;
+    for (let x = mid.meta.x0 + 900; x < mid.x1 - 900; x += 130)
+      for (let z = mid.meta.z0 + 900; z < 900; z += 130) {
+        const ok = (px: number, pz: number) => mid.cover(px, pz)[3] > 200 && Math.abs(mid.height(px, pz) - 434) < 2.5;
+        let all = world.near.contains(x, z, 900) && ok(x, z);
+        for (let i = 0; i < 12 && all; i++) all = ok(x + Math.cos(i * 0.524) * 110, z + Math.sin(i * 0.524) * 110);
+        if (all) this.spots.push(new THREE.Vector2(x, z));
       }
     this.put('gone');
   }
@@ -141,9 +142,11 @@ export class Rescue extends THREE.Group {
   }
 
   /** Setzt das Kind irgendwo in den See. */
-  private place() {
+  private async place() {
     const list = [...this.spots].sort(() => Math.random() - 0.5);
     for (const p of list.slice(0, 40)) {
+      this.world.near.pins = [];
+      await this.world.near.load(p.x, p.y, 1000);
       const goal = this.shore(p.x, p.y, 110);
       if (!goal) continue;
       this.spot.set(p.x, this.world.height(p.x, p.y), p.y);
@@ -197,11 +200,12 @@ export class Rescue extends THREE.Group {
   }
 
   /** Setzt ein Kind in den See und startet die Zeit. Gibt seinen Ort zurück. */
-  start() {
+  async start() {
+    const found = await this.place();
     this.active = true;
     this.seen = false;
     this.echo.left = 0;
-    if (this.place()) this.begin();
+    if (found) this.begin();
     return this.spot;
   }
   stop() {
