@@ -9,16 +9,18 @@ export class Sound {
   private ctx?: AudioContext;
   private out?: GainNode;
   private on = true;
+  private loud = 1;
   private readonly clips = new Map<Clip, AudioBuffer>();
   private air?: { rain: GainNode; wind: GainNode; tone: BiquadFilterNode };
   private voice?: { source: AudioBufferSourceNode; level: GainNode };
 
   /** Browser erlauben Ton erst nach einem Klick oder Tastendruck. */
-  wake() {
+  wake(play = false) {
+    this.quiet = !play;
     if (!this.ctx) {
       this.ctx = new AudioContext();
       this.out = this.ctx.createGain();
-      this.out.gain.value = +this.on;
+      this.out.gain.value = this.level;
       this.out.connect(this.ctx.destination);
       for (const c of CLIPS) void this.load(c);
       this.air = weatherBed(this.ctx, this.out);
@@ -26,11 +28,28 @@ export class Sound {
     void this.ctx.resume();
   }
   rest() {
+    this.quiet = true;
     void this.ctx?.suspend();
   }
+  private get level() { return +this.on * this.loud; }
+  /** Lautstärke 0 bis 1 */
+  set volume(v: number) {
+    this.loud = v * v;
+    this.on = true;
+    if (this.out) this.out.gain.value = this.level;
+  }
+  /** Kurze Hörprobe im Menü */
+  sample() {
+    const paused = this.ctx?.state !== 'running';
+    this.wake();
+    this.play(chime);
+    if (paused) setTimeout(() => this.quiet && this.rest(), 1900);
+  }
+  /** true, solange das Menü offen ist */
+  quiet = true;
   toggle() {
     this.on = !this.on;
-    if (this.out) this.out.gain.value = +this.on;
+    if (this.out) this.out.gain.value = this.level;
     return this.on;
   }
 

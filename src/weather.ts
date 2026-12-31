@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { shared } from './shaders';
 import type { Sound } from './sound';
+import { choices } from './store';
 import { LIGHT, SUN } from './world';
 
 type C = [number, number, number];
@@ -46,7 +47,7 @@ const FAIR: Air = { cover: 0, dim: 0, haze: 1, fog: 0, rain: 0, line: 3200, wet:
 const AIR = {
   sonne: FAIR,
   regen: { ...FAIR, cover: 1, dim: 0.14, haze: 2.1, rain: 0.75, line: 2300, wet: 1, wind: 1.3 },
-  gewitter: { ...FAIR, cover: 1, dim: 0.36, haze: 1.7, rain: 1, line: 2700, wet: 1, wind: 2.4, storm: 1 },
+  gewitter: { ...FAIR, cover: 1, dim: 0.3, haze: 1.7, rain: 1, line: 2700, wet: 1, wind: 2.4, storm: 1 },
   nebel: { ...FAIR, haze: 0.9, fog: 1, wind: 0.4 },
   schnee: { ...FAIR, cover: 0.62, dim: 0.02, haze: 1.3, rain: 0.6, line: 950, wet: 0.5, wind: 0.8 },
   foehn: { ...FAIR, haze: 0.3, clear: 1, wind: 2.8 },
@@ -64,8 +65,6 @@ export type Time = keyof typeof TIMES;
 const FOG_TOP = 790;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const ease = (k: number) => k * k * (3 - 2 * k);
-const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const store = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* gilt dann bis zum Neuladen */ } };
 
 /** Wetter und Tageszeit: rein für Bild und Ton, der Flug bleibt immer gleich. */
 export class Weather {
@@ -86,15 +85,9 @@ export class Weather {
   private bow = 0;
   private readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  constructor(private readonly sound: Sound, skies: HTMLSelectElement, times: HTMLSelectElement) {
-    const fill = (el: HTMLSelectElement, auto: string, list: [string, string][], key: string, pick: (v: string) => void) => {
-      el.replaceChildren(...[['', auto], ...list].map(([v, t]) => new Option(t, v)));
-      const saved = read(key) ?? '';
-      if (list.some(([v]) => v === saved)) { el.value = saved; pick(saved); }
-      el.addEventListener('change', () => { store(key, el.value); pick(el.value); });
-    };
-    fill(skies, 'wechselt von selbst', Object.entries(NAMES), 'uri-wetter', (v) => this.choose((v || null) as Sky | null));
-    fill(times, 'läuft langsam', Object.entries(TIMES).map(([k, [t]]) => [k, t]), 'uri-tageszeit', (v) => { this.time = (v || null) as Time | null; });
+  constructor(private readonly sound: Sound, skies: HTMLElement, times: HTMLElement) {
+    choices(skies, 'weather', [['', 'Wechselt von selbst'], ...Object.entries(NAMES)], (v) => this.choose((v || null) as Sky | null), 'uri-wetter');
+    choices(times, 'daytime', [['', 'Läuft langsam'], ...Object.entries(TIMES).map(([k, [t]]): [string, string] => [k, t])], (v) => { this.time = (v || null) as Time | null; }, 'uri-tageszeit');
     // gespeicherte Wahl gilt sofort
     if (this.time) this.hour = TIMES[this.time][1];
     this.blend = 1;
@@ -175,6 +168,9 @@ export class Weather {
     const COOL: C = [0.93, 1, 1.07];
     const amb = c('amb'), key = c('key'), cover = air.cover, dull = cover * (1 - 0.6 * stars);
     shared.uAmb.value.set(...grey(amb, cover * 0.45, [1.12, 1.03, 0.94], 1.18 + 0.25 * stars));
+    // auch ein Gewitter am Abend bleibt hell genug zum Spielen
+    const bright = Math.max(1, 0.66 / lum(shared.uAmb.value.toArray() as C));
+    shared.uAmb.value.multiplyScalar(1 + (bright - 1) * (1 - stars));
     const soft = amb.map((v, j) => v * [0.62, 0.66, 0.82][j]) as C;
     shared.uKey.value.set(...(key.map((v, j) => mix(v, Math.min(v, soft[j]), Math.max(cover * (0.9 - 0.45 * stars), murk * 0.75)) * dark * (1 + 0.05 * air.clear)) as C));
     const mid = c('mid'), top = c('top');

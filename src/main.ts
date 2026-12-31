@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import './style.css';
 import { DetailMap } from './detail';
 import { Eagle, EAGLE_SCALE, SEAT } from './eagle';
+import { Beacon } from './beacon';
+import { Chart } from './map';
+import { Menu, type Page } from './menu';
+import { choices, read, store } from './store';
 import { Controls, Flight } from './flight';
 import { Grass } from './grass';
 import { Houses } from './houses';
@@ -13,6 +17,7 @@ import { Rider } from './rider';
 import { shared } from './shaders';
 import { createSky } from './sky';
 import { Sound } from './sound';
+import { Splash } from './splash';
 import { Terrain } from './terrain';
 import { Trees } from './trees';
 import { Walker } from './walk';
@@ -24,18 +29,19 @@ import { loadWorld } from './world';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('view');
-const menu = $('menu');
+const menu = new Menu();
 const go = $<HTMLButtonElement>('go');
 const hud = $('hud');
 const toast = $('toast');
 const hint = $('hint');
 const sources = $<HTMLDialogElement>('sources');
-const book = $<HTMLDialogElement>('book');
 $('credit').addEventListener('click', () => { pause(); sources.showModal(); });
+$('origins').addEventListener('click', () => sources.showModal());
 
 /** Unter diesem Anteil der Auflösung wird das Bild sichtbar unscharf */
 const LEAN_AT = 0.75;
 
+const splash = new Splash([$('menu'), $('credit')], () => go.focus());
 let playing = false;
 let pause = () => {};
 
@@ -62,11 +68,13 @@ async function start() {
   const journey = new Journey(world, flight, walker, houses, trees, sound);
   const rescue = new Rescue(world, journey, flight, walker, eagle, sound);
   const wild = new Wildlife(world, journey, flight, walker, sound);
-  const weather = new Weather(sound, $<HTMLSelectElement>('weather'), $<HTMLSelectElement>('daytime'));
+  const weather = new Weather(sound, $('weather'), $('daytime'));
   const downfall = new Downfall(), bolt = new Bolt();
-  scene.add(downfall, bolt);
+  const beacon = new Beacon();
+  scene.add(downfall, bolt, beacon);
   const photo = new Photo(world, wild, sound);
   photo.say = (t) => journey.say(t);
+  photo.onCatch = (kind) => wild.caught(kind);
   scene.add(rescue, wild);
   const controls = new Controls(canvas);
   controls.onWheel = (d) => { if (photo.on) photo.zoom(d); return photo.on; };
@@ -84,14 +92,22 @@ async function start() {
   resize();
   let sum = 0, frames = 0, calm = 0, cap = top;
   // Sparsame Stufe: Genügt die kleinere Auflösung nicht, fallen feine Halme, ferne Bäume und Feinheiten im See weg
-  let slow = 0;
+  let slow = 0, quality: 'auto' | 'fein' | 'sparsam' = 'auto';
   const setLean = (on: boolean) => {
     grass.lean = on;
     shared.uLean.value = +on;
     shared.uReach.value = on ? 0.6 : 1;
   };
+  choices($('quality'), 'quality', [['auto', 'Automatisch'], ['fein', 'Schön'], ['sparsam', 'Sparsam']], (v) => {
+    quality = v as typeof quality;
+    setLean(quality === 'sparsam');
+    cap = quality === 'sparsam' ? Math.min(1, top) : top;
+    ratio = Math.min(cap, quality === 'fein' ? top : 1.25);
+    slow = sum = frames = 0;
+    resize();
+  }, 'uri-grafik');
   const adapt = (ms: number) => {
-    if (ms > 200) return;
+    if (ms > 200 || quality === 'fein') return;
     sum += ms;
     if (++frames < 45) return;
     const avg = sum / frames;
@@ -130,6 +146,11 @@ async function start() {
     if (!busy) nextToast();
   };
   weather.onBolt = (far) => bolt.strike(cam.position, cam.getWorldDirection(new THREE.Vector3()), far, (x, z) => world.height(x, z));
+  const names = $<HTMLInputElement>('names');
+  const showNames = () => document.body.classList.toggle('no-names', !names.checked);
+  names.checked = read('uri-namen') !== 'aus';
+  names.addEventListener('change', () => { store('uri-namen', names.checked ? 'an' : 'aus'); showNames(); });
+  showNames();
   const labels = new Labels($('tags'), world, (kind, name, detail) => {
     showCount();
     queue.push([`${kind} entdeckt`, name, detail]);
@@ -260,6 +281,8 @@ async function start() {
     detail.update(hero.x, hero.z, above < 260);
     cam.getWorldDirection(fwd).setY(0).normalize();
     grass.update(hero, fwd, journey.riding ? null : journey.feet, above < 45);
+    const busy = rescue.active, goal = busy ? rescue.target : wild.target;
+    beacon.show(dt, cam.position, photo.on || !goal ? null : busy ? goal.at : wild.hunt!.at, wild.heads);
     grass.graze(wild.near && wild.distance < 400 ? wild.near.at : null);
     terrain.update(cam.position, frustum);
     houses.update(cam.position, frustum);
@@ -280,15 +303,15 @@ async function start() {
   type Mode = 'air' | 'foot' | 'photo';
   let keyMode: Mode = 'air';
   const KEYS: Record<Mode, [string[], string][]> = {
-    air: [[['A', 'D'], 'Kurve'], [['W', 'S'], 'steigen, sinken'], [['Leertaste'], 'Flügelschlag'], [['Umschalt'], 'Sturzflug'], [['E'], 'landen'], [['Esc'], 'Pause']],
-    foot: [[['W', 'A', 'S', 'D'], 'gehen'], [['Umschalt'], 'rennen'], [['Leertaste'], 'springen'], [['C'], 'schleichen'], [['F'], 'Kamera'], [['E'], 'Adler rufen'], [['Maus ziehen'], 'umschauen']],
+    air: [[['A', 'D'], 'Kurve'], [['W', 'S'], 'steigen, sinken'], [['Leertaste'], 'Flügelschlag'], [['Umschalt'], 'Sturzflug'], [['E'], 'landen'], [['K'], 'Karte'], [['Esc'], 'Menü']],
+    foot: [[['W', 'A', 'S', 'D'], 'gehen'], [['Umschalt'], 'rennen'], [['Leertaste'], 'springen'], [['C'], 'schleichen'], [['F'], 'Kamera'], [['E'], 'Adler rufen'], [['Maus ziehen'], 'umschauen'], [['Esc'], 'Menü']],
     photo: [[['Leertaste'], 'auslösen'], [['Mausrad'], 'zoomen'], [['Maus ziehen'], 'zielen'], [['W', 'A', 'S', 'D'], 'schleichen'], [['F'], 'Kamera weg']],
   };
   const task = $('task'), pin = $('pin'), pinText = pin.querySelector('span')!;
   const pinAt = new THREE.Vector3();
   const put = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
   const showTask = () => {
-    const busy = !!rescue.title || !!rescue.target;
+    const busy = rescue.active;
     const title = busy ? rescue.title : wild.title;
     const { left } = rescue;
     const target = photo.on ? null : busy ? rescue.target : wild.target;
@@ -303,20 +326,22 @@ async function start() {
     task.classList.toggle('late', left !== null && left < 30);
     if (title) put($('goal'), title);
     put($('time'), left === null ? '' : `${Math.floor(Math.ceil(left) / 60)}:${String(Math.ceil(left) % 60).padStart(2, '0')}`);
-    pin.classList.toggle('on', !!target);
-    if (!target) return;
+    if (!target) return void (pin.className = '');
     // Wegweiser: über dem Ziel oder am Bildrand in seiner Richtung
     pinAt.copy(target.at).applyMatrix4(cam.matrixWorldInverse);
     const behind = pinAt.z > -1;
     let x: number, y: number;
     if (behind) { x = Math.sign(pinAt.x || 1) * 2; y = 0; }
     else { pinAt.applyMatrix4(cam.projectionMatrix); x = pinAt.x; y = pinAt.y; }
-    const out = Math.abs(x) > 0.88 || y > 0.68 || y < -0.6;
+    const out = Math.abs(x) > 0.88 || y > 0.55 || y < -0.6;
+    // ganz nah genügen die Rauten über den Tieren
+    if (!busy && !out && wild.heads.length && target.at.distanceTo(hero) < 60) return void (pin.className = '');
     x = Math.max(-0.88, Math.min(0.88, x));
-    y = Math.max(-0.6, Math.min(0.68, y));
-    put(pinText, `${out && Math.abs(x) >= 0.88 ? (x < 0 ? '← ' : '') : ''}${target.text}, ${Math.round(target.at.distanceTo(hero) / 10) * 10} m${out && x >= 0.88 ? ' →' : ''}`);
-    pin.style.flexDirection = 'column-reverse';
-    pin.style.transform = `translate(${((x + 1) / 2) * innerWidth}px, ${((1 - y) / 2) * innerHeight}px) translate(-50%, -100%)`;
+    y = Math.max(-0.6, Math.min(0.55, y));
+    const side = out && Math.abs(x) >= 0.88;
+    put(pinText, `${target.text}, ${Math.round(target.at.distanceTo(hero) / 10) * 10} m`);
+    pin.className = `on${side ? (x < 0 ? ' left' : ' right') : out && y > 0 ? ' up' : ''}`;
+    pin.style.transform = `translate(${((x + 1) / 2) * innerWidth}px, ${((1 - y) / 2) * innerHeight}px) translate(${side ? (x < 0 ? '-20px' : 'calc(20px - 100%)') : '-50%'}, -100%)`;
   };
   const showKeys = (mode: Mode) => {
     keyMode = mode;
@@ -334,10 +359,13 @@ async function start() {
     const ms = now - last;
     last = now;
     const dt = Math.min(0.05, ms / 1000);
+    // vor dem Zeichnen: eine neue Auflösung leert das Bild
+    if (document.visibilityState === 'visible') adapt(ms);
     if (playing) {
       journey.update(dt, controls);
       rescue.update(dt, cam);
       wild.update(dt);
+      wild.aiming = photo.on;
       if (photo.on && journey.mode !== 'foot') photo.toggle(false);
       walker.aiming = photo.on;
       journey.lookGain = photo.on ? photo.fov / 52 : 1;
@@ -346,10 +374,10 @@ async function start() {
     if (playing) {
       weather.listen(cam.position.y, journey.riding);
       labels.update(dt, cam, hero, innerWidth, innerHeight, toast.classList.contains('on'), !!rescue.title || !!wild.title);
-      const note = journey.note || (flight.atEdge && journey.riding ? EDGE_NOTE : '') || rescue.note || (rescue.title ? '' : wild.note);
+      const note = journey.note || (flight.atEdge && journey.riding ? EDGE_NOTE : '') || rescue.note || wild.note;
       if (note) hint.textContent = note;
       hint.classList.toggle('on', !!note);
-      const own = rescue.offer;
+      const own = rescue.active ? rescue.offer : wild.offer;
       const [k, t] = photo.on ? ['Leertaste', 'Auslösen'] : own[1] ? own : journey.offer;
       showTask();
       const text = k + t;
@@ -366,56 +394,87 @@ async function start() {
         $('dir').textContent = COMPASS[((Math.round((journey.onFoot ? walker.camYaw : flight.yaw) / (Math.PI / 4)) % 8) + 8) % 8];
       }
     }
-    if (document.visibilityState === 'visible') adapt(ms);
   };
 
   const play = () => {
     playing = true;
-    menu.classList.add('gone');
-    menu.inert = true;
+    menu.close();
     hud.hidden = false;
     $('tags').hidden = false;
-    go.blur();
+    (document.activeElement as HTMLElement | null)?.blur();
     showKeys(keyMode);
-    sound.wake();
+    sound.wake(true);
   };
-  pause = () => {
-    if (!playing) return;
-    playing = false;
-    controls.release();
-    sound.rest();
-    $('again').hidden = !rescue.saved;
-    menu.inert = false;
-    menu.classList.remove('gone');
-    hud.hidden = true;
-    $('tags').hidden = true;
-    go.textContent = 'Weiter';
-    go.focus();
-  };
-  go.textContent = 'Losfliegen';
-  go.disabled = false;
-  go.focus();
-  go.addEventListener('click', play);
-  $('again').addEventListener('click', () => {
+  /** Bringt den Adler an den Anfang der gewählten Aufgabe */
+  const begin = async () => {
+    const { task, kind } = menu;
+    menu.running = { task, kind };
+    photo.toggle(false);
+    walker.sneak = false;
+    rescue.stop();
+    wild.stop();
     journey.reset();
-    rescue.restart();
+    if (task === 'rettung') journey.approach(rescue.start(), 1100, 330);
+    if (task === 'tiere') {
+      const herd = wild.start(kind, photo.missing);
+      journey.approach(herd.at, 1500, 260, herd.spot);
+      journey.say(`Folge dem goldenen Licht. Gegend: ${wild.area(herd)}`, 7);
+    }
     follow(0, true);
-    play();
-  });
-  const openBook = () => {
-    const resume = playing;
-    pause();
-    photo.fill($('pages'));
-    book.showModal();
-    if (resume) book.addEventListener('close', () => play(), { once: true });
+    // Bäume rund um den neuen Ort laden, höchstens gut eine Sekunde lang
+    for (let i = 0; i < 45 && draw(0, 24) > 0; i++) await new Promise((r) => setTimeout(r));
   };
-  $('animals').addEventListener('click', openBook);
+  const status = () => {
+    if (menu.running?.task === 'tiere') return wild.hunt ? `Gesucht: ${wild.names}. Gegend: ${wild.area(wild.hunt)}` : 'Fotografiert! Such gleich die nächste Gruppe.';
+    if (menu.running?.task === 'rettung') return rescue.title || (rescue.saved ? 'Das Kind ist in Sicherheit.' : '');
+    return '';
+  };
+  const chart = new Chart(world, labels, $<HTMLCanvasElement>('chart'));
+  menu.onPage = (page) => {
+    if (page === 'tierbuch') photo.fill($('pages'));
+    if (page !== 'karte') return;
+    const goal = rescue.active ? rescue.target : null, h = wild.hunt;
+    const at = chart.draw({ x: hero.x, z: hero.z, yaw: journey.onFoot ? walker.yaw : flight.yaw }, h ? { x: h.at.x, z: h.at.z, r: 330, text: wild.names } : goal ? { x: goal.at.x, z: goal.at.z, r: 160, text: goal.text } : null);
+    const roll = $('roll');
+    roll.scrollTop = at * roll.scrollHeight - roll.clientHeight / 2;
+  };
+  let starting = false;
+  menu.onStart = async (fresh) => {
+    if (starting) return;
+    starting = true;
+    if (fresh) await begin();
+    starting = false;
+    play();
+  };
+  const again = () => void menu.onStart(true);
+  rescue.onAgain = again;
+  const openMenu = (page: Page = 'aufgaben') => {
+    if (playing) {
+      playing = false;
+      controls.release();
+      sound.rest();
+      hud.hidden = true;
+      $('tags').hidden = true;
+    } else if (page !== 'aufgaben') return menu.show(page);
+    menu.open(page, status());
+    menu.go.focus();
+  };
+  pause = () => { if (playing) openMenu(); };
+  $('open').addEventListener('click', () => openMenu());
+  const volume = $<HTMLInputElement>('volume');
+  volume.value = read('uri-lautstaerke') ?? '100';
+  sound.volume = +volume.value / 100;
+  volume.addEventListener('input', () => { sound.volume = +volume.value / 100; });
+  volume.addEventListener('change', () => { store('uri-lautstaerke', volume.value); sound.sample(); });
+  menu.ready();
+  if (!splash.open) go.focus();
   addEventListener('blur', () => pause());
   addEventListener('keydown', (e) => {
-    if (sources.open || book.open || (e.target instanceof HTMLSelectElement && !playing)) return;
+    if (splash.open || sources.open || starting) return;
     if (e.code === 'Escape' && photo.on && playing) return photo.toggle(false);
-    if (e.code === 'Escape') playing ? pause() : play();
-    if (e.code === 'KeyB' && !e.repeat) return openBook();
+    if (e.code === 'Escape') return playing ? pause() : menu.running ? play() : undefined;
+    if (e.code === 'KeyB' && !e.repeat) return openMenu('tierbuch');
+    if (e.code === 'KeyK' && !e.repeat) return !playing && menu.page === 'karte' && menu.running ? play() : openMenu('karte');
     if (!playing || e.repeat) return;
     if (e.code === 'KeyE') journey.act();
     if (e.code === 'Space') photo.on ? photo.shoot() : journey.jump();
@@ -424,11 +483,11 @@ async function start() {
       if (journey.mode === 'foot') photo.toggle();
       else journey.say('Fotografieren kannst du zu Fuss.');
     }
-    if (e.code === 'KeyH') rescue.act();
+    if (e.code === 'KeyH') rescue.active ? rescue.act() : wild.offer[1] && again();
     if (e.code === 'KeyM') journey.say(sound.toggle() ? 'Ton ein' : 'Ton aus');
-    if (e.code === 'KeyR') { journey.reset(); rescue.reset(); follow(0, true); }
+    if (e.code === 'KeyR') again();
   });
-  if (import.meta.env.DEV) Object.assign(window, { uri: { weather, bolt, wild, photo, rescue, sound, journey, walker, houses, trees, get girl() { return rider.figure; }, grass, setLean, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
+  if (import.meta.env.DEV) Object.assign(window, { uri: { menu, beacon, chart, begin, weather, bolt, wild, photo, rescue, sound, journey, walker, houses, trees, get girl() { return rider.figure; }, grass, setLean, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 

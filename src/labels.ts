@@ -11,7 +11,7 @@ const MAX = 30;
 interface Tag { place: Place; el: HTMLDivElement | null; w: number; h: number; shown: boolean; blocked: boolean; checked: number; found: boolean; at: THREE.Vector3 }
 
 export class Labels {
-  private readonly tags: Tag[];
+  readonly tags: Tag[];
   readonly total: number;
   found = 0;
   private readonly v = new THREE.Vector3();
@@ -92,7 +92,7 @@ export class Labels {
     this.v.copy(hero).project(cam);
     const ex = ((this.v.x + 1) / 2) * w, ey = ((1 - this.v.y) / 2) * h;
     const boxes: number[][] = [[ex - h * 0.13, ey - h * 0.07, ex + h * 0.13, ey + h * 0.09]];
-    if (toast) boxes.push([w / 2 - 210, h * 0.15 - 6, w / 2 + 210, h * 0.15 + 120]);
+    if (toast) boxes.push([w / 2 - 210, Math.max(h * 0.15, 134) - 6, w / 2 + 210, Math.max(h * 0.15, 134) + 120]);
     if (task) boxes.push([w / 2 - 280, 0, w / 2 + 280, 128]);
     const next = new Set<Tag>();
     for (const { t, x, y } of cand) {
