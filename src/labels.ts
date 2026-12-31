@@ -17,8 +17,8 @@ export class Labels {
   private readonly v = new THREE.Vector3();
   /** Dichter Nebel: wie nah am Auge, und bis zu welcher Höhe er die Namen verdeckt */
   mist = { deep: 0, top: -Infinity };
-  /** Diesen Namen soll man gerade selbst suchen, er bleibt verborgen */
-  secret = '';
+  /** Namen, die man gerade selbst suchen soll, bleiben verborgen */
+  hides: (p: Place) => boolean = () => false;
   private clock = 0;
 
   constructor(private readonly root: HTMLElement, private readonly world: World, private readonly onFind: (title: string, name: string, detail: string) => void, private readonly roof: (x: number, z: number) => number) {
@@ -27,6 +27,15 @@ export class Labels {
       return { place, el: null, w: 0, h: 0, shown: false, blocked: false, checked: -1, found: false, at: new THREE.Vector3(place.x, y + LIFT[place.k], place.z) };
     });
     this.total = this.tags.filter((t) => t.place.find).length;
+  }
+
+  /** Zählt einen Ort als entdeckt, ohne eigene Meldung */
+  take(name: string) {
+    const t = this.tags.find(({ place: p, found }) => p.n === name && p.find && !found);
+    if (!t) return;
+    t.found = true;
+    this.found++;
+    this.element(t).classList.add('got');
   }
 
   private element(t: Tag) {
@@ -80,7 +89,7 @@ export class Labels {
     const cand: { t: Tag; x: number; y: number; p: number }[] = [];
     for (const t of this.tags) {
       const d = t.at.distanceTo(eye);
-      if (t.place.n === this.secret || t.at.y < this.mist.top || (this.mist.deep > 0.5 && d > 150) || d > t.place.see * (t.shown ? 1.05 : 1)) { t.checked = -1; continue; }
+      if (this.hides(t.place) || t.at.y < this.mist.top || (this.mist.deep > 0.5 && d > 150) || d > t.place.see * (t.shown ? 1.05 : 1)) { t.checked = -1; continue; }
       this.v.copy(t.at).project(cam);
       if (this.v.z > 1 || this.v.z < -1 || Math.abs(this.v.x) > 1.02 || Math.abs(this.v.y) > 1.02) continue;
       if (t.checked < 0 || this.clock - t.checked > 0.35) {
@@ -118,7 +127,7 @@ export class Labels {
     }
     // Entdecken
     for (const t of this.tags) {
-      if (!t.place.find || t.found || t.place.n === this.secret) continue;
+      if (!t.place.find || t.found || this.hides(t.place)) continue;
       const big = t.place.n === 'Urnersee' ? 2.2 : 1;
       const [r, v] = FIND[t.place.k];
       if (Math.hypot(t.at.x - hero.x, t.at.z - hero.z) < r * big && Math.abs(t.at.y - hero.y) < v * big) {

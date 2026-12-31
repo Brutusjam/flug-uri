@@ -132,11 +132,12 @@ export class Chart {
     // Orte zuerst, dann Seen, Gipfel, Alpen und Täler; was keinen Platz hat, bleibt weg
     const RANK = { ort: 0, see: 1, peak: 2, alp: 3, pass: 4, tal: 5 };
     const rank = (p: Place) => (p.k === 'pass' && p.see > 5000 ? 0.5 : RANK[p.k]);
-    const tags = this.labels.tags.filter(({ place: p }) => p.find && p.n !== this.labels.secret && world.near.contains(p.x, p.z, 100)).sort((a, b) => +names.includes(b.place.n) - +names.includes(a.place.n) || rank(a.place) - rank(b.place) || b.place.y - a.place.y);
+    const tags = this.labels.tags.filter(({ place: p }) => p.find && (p.k === 'peak' || !this.labels.hides(p)) && world.near.contains(p.x, p.z, 100)).sort((a, b) => +names.includes(b.place.n) - +names.includes(a.place.n) || rank(a.place) - rank(b.place) || b.place.y - a.place.y);
     for (const { place: p, found } of tags) {
       const x = X(p.x), y = Z(p.z), gold = found ? '#ffc94a' : '#fffdf2';
       if (p.k === 'peak') {
-        if (!text(`${p.n} ${p.y}`, x, y - 13, "500 25px 'Alegreya Sans'", gold)) continue;
+        if (!this.labels.hides(p) && !text(`${p.n} ${p.y}`, x, y - 13, "500 25px 'Alegreya Sans'", gold)) continue;
+        if (this.labels.hides(p)) { g.fillStyle = '#fffdf2'; g.strokeStyle = 'rgba(18, 46, 56, 0.82)'; }
         g.beginPath();
         g.moveTo(x, y - 10); g.lineTo(x + 9, y + 6); g.lineTo(x - 9, y + 6); g.closePath();
         g.lineWidth = 4;
