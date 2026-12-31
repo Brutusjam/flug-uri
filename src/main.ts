@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import './style.css';
 import { DetailMap } from './detail';
 import { Eagle, EAGLE_SCALE, RIDER, SEAT } from './eagle';
+import { Animal } from './animal';
 import { Beacon } from './beacon';
+import { Cast } from './cast';
 import { Chart } from './map';
 import { Menu, type Page } from './menu';
 import { choices, read, store } from './store';
@@ -85,6 +87,7 @@ async function start() {
   const downfall = new Downfall(), bolt = new Bolt();
   const beacon = new Beacon();
   scene.add(downfall, bolt, beacon);
+  const cast = new Cast(renderer, scene);
   const photo = new Photo(world, wild, sound);
   photo.say = (t) => journey.say(t);
   photo.onCatch = (kind) => wild.caught(kind);
@@ -310,6 +313,8 @@ async function start() {
     terrain.update(cam.position, frustum);
     houses.update(cam.position, frustum);
     const missing = trees.update(cam.position, frustum, budget);
+    Animal.lens = 0.488 / Math.tan((cam.fov * Math.PI) / 360);
+    cast.update();
     renderer.render(scene, cam);
     photo.after(dt, canvas, cam);
     return missing;
