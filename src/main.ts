@@ -3,19 +3,20 @@ import './style.css';
 import { DetailMap } from './detail';
 import { Eagle, EAGLE_SCALE, SEAT } from './eagle';
 import { Controls, Flight } from './flight';
-import { Figure, GIRL } from './figure';
 import { Grass } from './grass';
 import { Houses } from './houses';
 import { Journey } from './journey';
 import { Labels } from './labels';
 import { Photo } from './photo';
 import { Rescue } from './rescue';
+import { Rider } from './rider';
 import { shared } from './shaders';
 import { createSky } from './sky';
 import { Sound } from './sound';
 import { Terrain } from './terrain';
 import { Trees } from './trees';
 import { Walker } from './walk';
+import { Landmarks } from './landmarks';
 import { Wildlife } from './wildlife';
 import { loadWorld } from './world';
 
@@ -30,6 +31,9 @@ const sources = $<HTMLDialogElement>('sources');
 const book = $<HTMLDialogElement>('book');
 $('credit').addEventListener('click', () => { pause(); sources.showModal(); });
 
+/** Unter diesem Anteil der Auflösung wird das Bild sichtbar unscharf */
+const LEAN_AT = 0.75;
+
 let playing = false;
 let pause = () => {};
 
@@ -43,10 +47,10 @@ async function start() {
   const trees = new Trees(world);
   const houses = new Houses(world);
   const eagle = new Eagle();
-  const girl = new Figure(GIRL);
+  const rider = new Rider(renderer, $('rider'));
   const grass = new Grass(world);
   const detail = new DetailMap(world);
-  scene.add(createSky(), terrain, trees, houses, grass, eagle);
+  scene.add(createSky(), terrain, trees, houses, grass, eagle, new Landmarks(world));
 
   const cam = new THREE.PerspectiveCamera(52, 1, 2, 70000);
   const flight = new Flight(world, (x, z) => houses.top(x, z, 4));
@@ -73,13 +77,24 @@ async function start() {
   addEventListener('resize', resize);
   resize();
   let sum = 0, frames = 0, calm = 0, cap = top;
+  // Sparsame Stufe: Genügt die kleinere Auflösung nicht, fallen feine Halme, ferne Bäume und Feinheiten im See weg
+  let slow = 0;
+  const setLean = (on: boolean) => {
+    grass.lean = on;
+    shared.uLean.value = +on;
+    shared.uReach.value = on ? 0.6 : 1;
+  };
   const adapt = (ms: number) => {
     if (ms > 200) return;
     sum += ms;
     if (++frames < 45) return;
     const avg = sum / frames;
+    slow = ratio < LEAN_AT ? slow + sum : 0; // Dauer in ms
     sum = frames = 0;
-    if (avg > 21 && ratio > 0.6) {
+    if (slow > 5000 && !shared.uLean.value) {
+      setLean(true);
+      cap = top;
+    } else if (avg > 21 && ratio > 0.6) {
       cap = Math.max(0.6, ratio * 0.95);
       ratio = Math.max(0.6, ratio * Math.max(0.75, 18 / avg));
       calm = 0;
@@ -207,20 +222,21 @@ async function start() {
     eagle.position.copy(flight.pos);
     eagle.rotation.set(flight.pitch * 0.9 + 0.05 + journey.perch * 0.14, -flight.yaw, -flight.bank);
     eagle.animate(dt, flight.flapping, flight.diving, journey.perch);
+    const who = rider.figure;
     if (journey.riding) {
-      if (girl.parent !== eagle) eagle.add(girl);
-      girl.scale.setScalar(1 / EAGLE_SCALE);
-      girl.position.copy(SEAT).setY(SEAT.y - 0.72 / EAGLE_SCALE);
-      girl.rotation.set(0, 0, 0);
+      if (who.parent !== eagle) eagle.add(who);
+      who.scale.setScalar(1 / EAGLE_SCALE);
+      who.position.copy(SEAT).setY(SEAT.y - 0.72 / EAGLE_SCALE);
+      who.rotation.set(0, 0, 0);
     } else {
-      if (girl.parent !== scene) scene.add(girl);
-      girl.scale.setScalar(1);
-      girl.position.copy(journey.feet);
-      girl.rotation.set(0, -walker.yaw, 0);
+      if (who.parent !== scene) scene.add(who);
+      who.scale.setScalar(1);
+      who.position.copy(journey.feet);
+      who.rotation.set(0, -walker.yaw, 0);
     }
-    girl.setLight(world.near.sunlit(journey.feet.x, journey.feet.z) * (journey.riding ? 0 : 1) + (journey.riding ? 1 : 0));
-    girl.visible = !photo.on;
-    girl.animate(dt, { crouch: journey.mode === 'foot' && walker.sneak ? 1 : 0, speed: journey.riding ? 0 : walker.speed, riding: journey.riding, airborne: journey.airborne, wind: journey.riding ? Math.min(1, flight.speed / 110) : 0 });
+    who.setLight(world.near.sunlit(journey.feet.x, journey.feet.z) * (journey.riding ? 0 : 1) + (journey.riding ? 1 : 0));
+    who.visible = !photo.on;
+    who.animate(dt, { crouch: journey.mode === 'foot' && walker.sneak ? 1 : 0, speed: journey.riding ? 0 : walker.speed, riding: journey.riding, airborne: journey.airborne, wind: journey.riding ? Math.min(1, flight.speed / 110) : 0 });
     rescue.animate(dt);
     follow(dt);
     shared.uCam.value.copy(cam.position);
@@ -232,7 +248,7 @@ async function start() {
     const above = cam.position.y - world.height(cam.position.x, cam.position.z);
     detail.update(hero.x, hero.z, above < 260);
     cam.getWorldDirection(fwd).setY(0).normalize();
-    grass.update(aim.copy(hero).addScaledVector(fwd, 20), journey.riding ? null : journey.feet, above < 45);
+    grass.update(hero, fwd, journey.riding ? null : journey.feet, above < 45);
     grass.graze(wild.near && wild.distance < 400 ? wild.near.at : null);
     terrain.update(cam.position, frustum);
     houses.update(cam.position, frustum);
@@ -400,7 +416,7 @@ async function start() {
     if (e.code === 'KeyM') journey.say(sound.toggle() ? 'Ton ein' : 'Ton aus');
     if (e.code === 'KeyR') { journey.reset(); rescue.reset(); follow(0, true); }
   });
-  if (import.meta.env.DEV) Object.assign(window, { uri: { wild, photo, rescue, sound, journey, walker, houses, trees, girl, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
+  if (import.meta.env.DEV) Object.assign(window, { uri: { wild, photo, rescue, sound, journey, walker, houses, trees, get girl() { return rider.figure; }, grass, setLean, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 

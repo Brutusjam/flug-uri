@@ -1,6 +1,6 @@
 # Flug über Uri
 
-Eine Webapp, in der ein Mädchen auf einem Steinadler über den Kanton Uri fliegt, landet, zu Fuss weiterwandert und Berge, Täler und Orte entdeckt. Gemalt wirkender Look, echtes Gelände und echte Namen von swisstopo.
+Eine Webapp, in der Ina oder Julian auf einem Steinadler über den Kanton Uri fliegt, landet, zu Fuss weiterwandert und Berge, Täler und Orte entdeckt. Gemalt wirkender Look, echtes Gelände und echte Namen von swisstopo.
 
 **Stand:** Etappe 1 mit Reiten und Wandern. Urnersee, Altdorf und unteres Reusstal bis Amsteg. Entdeckte Orte bleiben erhalten, bis die Seite neu geladen wird.
 
@@ -12,6 +12,10 @@ Voraussetzung ist [Node.js](https://nodejs.org) 22 oder neuer. Unter Windows `st
 npm install
 npm run fliegen
 ```
+
+## Ina oder Julian
+
+Im Menü wählst du, wer auf dem Adler reitet. Beide können dasselbe. Mit `Esc` kommst du jederzeit zurück ins Menü und kannst wechseln. Der Browser merkt sich die Wahl.
 
 ## Steuerung
 
@@ -37,6 +41,10 @@ Gelandet wird überall, wo es flach genug ist: nicht an steilen Hängen, im Wass
 
 Steinböcke und Gämsen leben oben an den Felsen, Murmeltiere auf den Alpwiesen. Sobald eine Gruppe in der Nähe ist, zeigt eine Marke zu ihr. Lande mit Abstand, schleiche mit `C` und fotografiere mit `F` und der Leertaste. Rennen, zu nahes Herangehen und ein tief fliegender Adler verscheuchen die Tiere. Deine Bilder liegen im Tierbuch (`B`) und bleiben im Browser auf deinem Computer gespeichert, die letzten vier je Tierart.
 
+## Schwächere Computer
+
+Die App passt die Auflösung laufend an die Rechenleistung an. Genügt das nicht, schaltet sie nach einigen Sekunden auf eine sparsame Stufe: einfacheres Gras, weniger ferne Bäume und einfachere Spiegelungen im See. Neu laden setzt sie zurück.
+
 ## Töne
 
 Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `hilfe.mp3`, `pickup.mp3` und `absetzen.mp3` aus `public/ton`. Fehlt eine Datei, ersetzt sie ein im Browser erzeugtes Geräusch. Alle übrigen Töne entstehen im Browser.
@@ -45,6 +53,7 @@ Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `h
 
 - `npm run dev` startet die Entwicklungsversion, `npm run build` prüft die Typen und baut nach `dist`.
 - `npm run data` erzeugt `public/data` neu aus den swisstopo-Daten und lädt dafür beim ersten Mal rund 500 MB. Das Gebiet steht oben in `scripts/build-data.mjs`.
+- `scripts/build-tell.mjs` wandelt Beats 3D-Modell des Telldenkmals in `public/data/tell.bin` um.
 
 | Datei | Aufgabe |
 | --- | --- |
@@ -53,7 +62,9 @@ Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `h
 | `src/trees.ts`, `src/houses.ts`, `src/sky.ts`, `src/eagle.ts` | Wald, Häuser, Himmel, Adler |
 | `src/flight.ts` | Flugverhalten und Eingabe |
 | `src/journey.ts` | Reiten, Landen, Absteigen, Adler rufen |
-| `src/walk.ts`, `src/figure.ts` | Gehen mit Hindernissen, Figuren und Bewegungen |
+| `src/walk.ts`, `src/figure.ts`, `src/sculpt.ts` | Gehen mit Hindernissen, Figuren und Bewegungen, geformte Flächen |
+| `src/rider.ts` | Auswahl von Ina oder Julian |
+| `src/homes.ts`, `src/landmarks.ts` | Fenster, Läden und Balkone aus der Nähe, Telldenkmal und Tellskapelle |
 | `src/rescue.ts`, `src/sound.ts` | Challenge «Kind im Urnersee», Geräusche |
 | `src/grass.ts`, `src/detail.ts` | Gras und scharfe Wege in der Nähe |
 | `src/labels.ts` | Beschriftung und Entdecken |

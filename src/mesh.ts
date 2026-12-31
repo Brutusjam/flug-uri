@@ -31,6 +31,19 @@ export class TriangleSoup {
     for (let i = 0; i < p.count; i += 3) this.tri(at(i), at(i + 1), at(i + 2), no(i), no(i + 1), no(i + 2), color);
     return this;
   }
+  get size() {
+    return this.p.length;
+  }
+  /** Spiegelt alles ab der gemerkten Stelle seitlich */
+  mirror(from: number) {
+    for (let i = from; i < this.p.length; i += 9)
+      for (const a of [this.p, this.n, this.c]) {
+        const t = a.slice(i, i + 9);
+        if (a !== this.c) for (const k of [0, 3, 6]) t[k] *= -1;
+        for (let k = 0; k < 3; k++) { a[i + k] = t[k]; a[i + 3 + k] = t[6 + k]; a[i + 6 + k] = t[3 + k]; }
+      }
+    return this;
+  }
   geometry() {
     const g = new THREE.BufferGeometry();
     for (const [k, a] of Object.entries(this.attributes())) g.setAttribute(k, a);

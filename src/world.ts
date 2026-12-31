@@ -90,10 +90,34 @@ export class Grid {
   }
 }
 
+/** Rathausplatz in Altdorf: Lage, Drehung und Höhe. Der Boden ist hier eben, damit das Pflaster aufliegt. */
+export const SQUARE = { x: 1872.875, z: 2001.659, turn: 1.04435, level: 458.32, half: 6.32, front: -9.73, back: 4.54 };
+const PAVED = 0.06, STEP = 0.32;
+
+/** Ort auf dem Platz, von der Turmmitte aus; das Denkmal steht bei negativem v */
+export function onSquare(x: number, z: number, edge = 0): [number, number] | null {
+  const dx = x - SQUARE.x, dz = z - SQUARE.z;
+  if (Math.abs(dx) + Math.abs(dz) > 40) return null;
+  const c = Math.cos(SQUARE.turn), s = Math.sin(SQUARE.turn), u = dx * c - dz * s, v = dx * s + dz * c;
+  return Math.abs(u) < SQUARE.half + edge && v > SQUARE.front - edge && v < SQUARE.back + edge ? [u, v] : null;
+}
+
+/** Ebnet das Gelände unter dem Platz ein. */
+function level(meta: GridMeta, heights: Float32Array) {
+  const at = (v: number, o: number) => Math.floor((v - o) / meta.step);
+  for (let j = at(SQUARE.z - 20, meta.z0); j <= at(SQUARE.z + 20, meta.z0); j++)
+    for (let i = at(SQUARE.x - 20, meta.x0); i <= at(SQUARE.x + 20, meta.x0); i++)
+      if (onSquare(meta.x0 + (i + 0.5) * meta.step, meta.z0 + (j + 0.5) * meta.step, 6)) heights[j * meta.w + i] = SQUARE.level;
+}
+
 export class World {
-  constructor(readonly near: Grid, readonly far: Grid, readonly places: Place[], readonly houses: Float32Array, readonly ways: Int32Array) {}
+  constructor(readonly near: Grid, readonly far: Grid, readonly places: Place[], readonly houses: Float32Array, readonly ways: Int32Array, readonly monument: ArrayBuffer) {}
   height(x: number, z: number) {
-    return this.near.contains(x, z, 10) ? this.near.height(x, z) : this.far.height(x, z);
+    if (!this.near.contains(x, z, 10)) return this.far.height(x, z);
+    const p = onSquare(x, z);
+    if (!p) return this.near.height(x, z);
+    const raised = (p[1] > -8.75 && p[1] < -3.6 && Math.abs(p[0]) < 5.67) || (p[1] < 4.2 && p[1] > -8.75 && Math.abs(p[0]) < 4.3);
+    return SQUARE.level + PAVED + (raised ? STEP : 0);
   }
 }
 
@@ -128,7 +152,7 @@ export async function loadWorld(progress: (done: number) => void): Promise<World
   const info = (await r.json()) as { near: GridMeta; far: GridMeta; places: Place[] };
   progress(++done / 6);
   const sun = SUN.toArray() as [number, number, number];
-  const [near, far, nm, fm, nw, houses, ways] = await Promise.all([
+  const [near, far, nm, fm, nw, houses, ways, monument] = await Promise.all([
     step(runWorker({ meta: info.near, url: url('near.bin'), sun })),
     step(runWorker({ meta: info.far, url: url('far.bin'), sun })),
     step(loadBitmap('near-mask.png')),
@@ -136,6 +160,8 @@ export async function loadWorld(progress: (done: number) => void): Promise<World
     loadBitmap('near-water.png'),
     step(unzipped('houses.bin')),
     unzipped('ways.bin'),
+    unzipped('tell.bin'),
   ]);
-  return new World(new Grid(info.near, near.heights, near.shade, nm, nw), new Grid(info.far, far.heights, far.shade, fm), info.places, new Float32Array(houses), new Int32Array(ways));
+  level(info.near, near.heights);
+  return new World(new Grid(info.near, near.heights, near.shade, nm, nw), new Grid(info.far, far.heights, far.shade, fm), info.places, new Float32Array(houses), new Int32Array(ways), monument);
 }

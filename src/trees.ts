@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isClearing } from './landmarks';
 import { TriangleSoup, instanced, random, unit, type V3 } from './mesh';
 import { common, shared } from './shaders';
 import type { World } from './world';
@@ -67,10 +68,11 @@ attribute vec3 color;
 attribute vec4 spot;  // x, y, z, Höhe
 attribute vec4 tint;  // Farbe, Sonne
 attribute vec2 form;  // Breite, Sichtweite
+uniform float uReach;
 varying vec3 vP, vC;
 void main() {
   float d = distance(spot.xyz, uCam);
-  float s = smoothstep(form.y, form.y * .85, d);
+  float s = smoothstep(form.y * uReach, form.y * uReach * .85, d);
   float a = fract(spot.x * .37 + spot.z * .73) * 6.2831853;
   mat2 r = mat2(cos(a), sin(a), -sin(a), cos(a));
   float wide = form.x * (1. + d * ${(1 / REACH).toFixed(6)} * .9);
@@ -109,6 +111,7 @@ export class Trees extends THREE.Group {
     const rnd = random(i * 7919 + j * 104729 + 17);
     const lists: number[][][] = [[], []];
     const plant = (x: number, z: number, forest: boolean) => {
+      if (isClearing(x, z)) return;
       const y = near.height(x, z);
       const pine = forest && y + rnd() * 500 > 780;
       const pal = pine ? CONIFER : LEAF;
@@ -186,7 +189,8 @@ export class Trees extends THREE.Group {
   }
 
   /** `budget`: wie viele neue Kacheln pro Bild entstehen dürfen */
-  update(eye: THREE.Vector3, fr: THREE.Frustum, budget: number, reach = 1) {
+  update(eye: THREE.Vector3, fr: THREE.Frustum, budget: number) {
+    const reach = shared.uReach.value;
     this.frame++;
     const far = REACH * reach;
     const i0 = Math.floor((eye.x - far) / TILE), i1 = Math.floor((eye.x + far) / TILE);

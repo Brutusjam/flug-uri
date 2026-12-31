@@ -45,6 +45,9 @@ export const shared = {
   uNoise: { value: noiseTexture() as THREE.Texture },
   /** Weiche Schatten unter Figur und Adler: x, z, Radius, Stärke */
   uBlob: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+  /** Sparsame Stufe: 1 = weniger Aufwand beim Wasser. Sichtweite der Bäume als Anteil */
+  uLean: { value: 0 },
+  uReach: { value: 1 },
   /** Nahkarte der Wege: Mitte x, z, halbe Breite, 1 = aktiv */
   uDetail: { value: new THREE.Vector4(0, 0, 1, 0) },
   tDetail: { value: null as THREE.Texture | null },

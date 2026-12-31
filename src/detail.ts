@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { shared } from './shaders';
-import type { World } from './world';
+import { SQUARE, type World } from './world';
 
 const PX = 1024;
 const HALF = 205; // Meter
@@ -73,6 +73,11 @@ export class DetailMap {
       for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]);
       g.stroke();
     }
+    // gepflasterter Platz: hier wächst kein Gras
+    g.fillStyle = '#f00';
+    g.translate(SQUARE.x, SQUARE.z);
+    g.rotate(-SQUARE.turn);
+    g.fillRect(-SQUARE.half - 0.4, SQUARE.front - 0.4, 2 * SQUARE.half + 0.8, SQUARE.back - SQUARE.front + 0.8);
     this.tex.needsUpdate = true;
     u.set(cx, cz, HALF, 1);
   }
