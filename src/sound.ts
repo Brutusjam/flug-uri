@@ -110,6 +110,10 @@ export class Sound {
   hallo(volume: number, pan: number, high: number, dull = 0) { this.play((c, to, t) => hallo(c, to, t, high, dull), volume, pan); }
   /** Murmeltier: ein langer Pfiff vor dem Adler, sonst mehrere kurze */
   marmot(long: boolean, volume: number) { this.play((c, to, t) => marmot(c, to, t, long), volume); }
+  /** Warnpfiff aus der Ferne, je nach Tierart */
+  alarm(kind: 'steinbock' | 'gaemse' | 'murmeltier', volume: number, pan: number) {
+    this.play((c, to, t) => (kind === 'murmeltier' ? marmot(c, to, t, false) : whiff(c, to, t, kind === 'gaemse')), volume, pan);
+  }
   /** Regen und Wind im Hintergrund, je 0 bis 1 */
   ambience(rain: number, wind: number) {
     const { ctx, air } = this;
@@ -272,6 +276,25 @@ function click(c: BaseAudioContext, to: AudioNode, t: number) {
     curve(g.gain, t + at, [[0, 0], [0.003, v], [0.035, 0]]);
     n.connect(f).connect(g).connect(to);
     n.start(t + at);
+  }
+}
+
+/** Steinbock: ein scharfer Pfiff; Gämse: zwei heisere, pfeifende Laute */
+function whiff(c: BaseAudioContext, to: AudioNode, t: number, hoarse: boolean) {
+  for (let i = 0; i < (hoarse ? 2 : 1); i++) {
+    const at = t + i * 0.55, len = hoarse ? 0.34 : 0.26, o = c.createOscillator(), g = c.createGain();
+    curve(o.frequency, at, hoarse ? [[0, 1500], [0.06, 1900], [len, 1350]] : [[0, 1900], [0.04, 2500], [len, 2100]]);
+    curve(g.gain, at, [[0, 0], [0.02, hoarse ? 0.08 : 0.16], [len * 0.6, hoarse ? 0.06 : 0.1], [len, 0]]);
+    o.connect(g).connect(to);
+    o.start(at);
+    o.stop(at + len + 0.02);
+    const n = noise(c, len), f = c.createBiquadFilter(), a = c.createGain();
+    f.type = 'bandpass';
+    f.frequency.value = 2100;
+    f.Q.value = 5;
+    curve(a.gain, at, [[0, 0], [0.03, hoarse ? 0.5 : 0.12], [len, 0]]);
+    n.connect(f).connect(a).connect(to);
+    n.start(at);
   }
 }
 

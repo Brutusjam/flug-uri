@@ -115,6 +115,38 @@ export class Journey {
     this.feet.copy(flight.pos);
   }
 
+  /**
+   * Beginn einer Suche: irgendwo zwischen `near` und `far` Metern vom Ziel, mit freiem Flugweg
+   * und Blick in eine andere Richtung. `above`: Mindesthöhe über Meer, `ok`: Wahl des Orts.
+   */
+  depart(to: THREE.Vector3, near: number, far: number, above = 0, ok = (_x: number, _z: number) => true) {
+    this.reset();
+    const { world, flight } = this, { meta, x1, z1 } = world.near;
+    let best = -Infinity;
+    for (let t = 0, tried = 0; t < 1500 && tried < 60; t++) {
+      const x = meta.x0 + Math.random() * (x1 - meta.x0), z = meta.z0 + Math.random() * (z1 - meta.z0), d = Math.hypot(x - to.x, z - to.z);
+      if (d < near || d > far || !world.near.contains(x, z, EDGE + 300) || !ok(x, z)) continue;
+      tried++;
+      const y = Math.min(3700, Math.max(above, world.height(x, z) + 280));
+      // verdeckt ein Berg das Ziel, umso besser
+      let hidden = false;
+      for (let k = 1; k < 20 && !hidden; k++) hidden = world.height(x + ((to.x - x) * k) / 20, z + ((to.z - z) * k) / 20) > y + ((to.y - y) * k) / 20 + 20;
+      const straight = Math.atan2(to.x - x, -(to.z - z));
+      for (let i = 0; i < 8; i++) {
+        const a = straight + 1 + Math.random() * (Math.PI * 2 - 2);
+        let free = 260;
+        for (let s = 100; s <= 1700; s += 100) {
+          const px = x + Math.sin(a) * s, pz = z - Math.cos(a) * s;
+          free = Math.min(free, world.near.contains(px, pz, EDGE) ? y - world.height(px, pz) : -200);
+        }
+        const score = free + (hidden ? 90 : 0) - Math.max(0, y - world.height(x, z) - 900) * 0.2;
+        if (score > best) { best = score; flight.pos.set(x, y, z); flight.yaw = a; }
+      }
+    }
+    if (best === -Infinity) return this.approach(to, near, 400);
+    this.feet.copy(flight.pos);
+  }
+
   jump() {
     if (this.mode === 'foot') this.walker.jump();
   }
