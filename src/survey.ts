@@ -7,7 +7,9 @@ import type { Journey } from './journey';
 import { random } from './mesh';
 import type { Walker } from './walk';
 import { RULES, type Wildlife } from './wildlife';
-import type { Sites, World } from './world';
+import { SITES } from './landmarks';
+import type { Houses } from './houses';
+import { HOUSE, type Dairy, type Sites, type World } from './world';
 
 const HIKERS = 30;
 
@@ -59,5 +61,48 @@ export async function survey(world: World, walker: Walker, journey: Journey, wil
     if (spot) lost.push([x, z, spot.x, spot.z, goal.x, goal.z].map(round) as Sites['lost'][number]);
   }
   near.pins = [];
-  return { herds, lost };
+  return { ...world.sites, herds, lost };
+}
+
+/** Alpen mit Hütte in der Nähe, Namen und Lage aus swissNAMES3D. Für ein neues Gebiet hier ergänzen. */
+const ALPS: [string, number, number][] = [
+  ['Blackenalp', -7860, 8391], ['Gitschenen', -9127, 77], ['Musenalp', -5599, 2106], ['Gitschenberg', -2231, 2626], ['Alplen', 3207, -4218], ['Spilau', 5209, -3571],
+  ['Waldnacht', -2344, 6971], ['Catrina', -1257, 6259], ['Chüeplangg', -3276, 10280], ['Riedstafel', 1158, 11110], ['Tritt', -5889, -5029], ['Rinderstafel', 871, 15274],
+  ['Hundsalp', -8298, 17956], ['Guferalp', -11444, 17296], ['Göscheneralp', -7382, 27558], ['Obermatt', 3285, 22617], ['Oberchäseren', -8955, 37162], ['Steinstafel', -12115, 34917],
+  ['Gigenstafel', -2023, 31443], ['Unteralp', 1308, 30602], ['Gurschenalp', -1100, 30635], ['Alpe di Rodont', -4265, 36849], ['Alpe di Fieud', -4150, 40700], ['Alpe di Sorescia', -1682, 38931],
+];
+/** Grössere Talorte mit Käserei */
+const TOWNS: [string, number, number][] = [['Altdorf', 1870, 2000], ['Erstfeld', 2468, 8756], ['Andermatt', -1439, 29500], ['Airolo', 346, 41407]];
+
+/** Sucht je Alp und Talort ein Haus mit freiem Vorplatz und Landeplatz. Aufruf: await uri.dairies() */
+export async function dairies(world: World, walker: Walker, journey: Journey, houses: Houses): Promise<Pick<Sites, 'alps' | 'dairies'>> {
+  const { near, houses: H } = world, round = (v: number) => Math.round(v * 100) / 100;
+  const pick = async ([name, cx, cz]: [string, number, number], reach: number, min: number, max: number): Promise<Dairy | null> => {
+    near.pins = [];
+    await near.load(cx, cz, reach + 300);
+    let best: Dairy | null = null, least = Infinity;
+    for (let i = 0; i < H.length; i += HOUSE) {
+      const [x, z, w0, d0, , a, church] = H.subarray(i, i + HOUSE), area = w0 * d0, far = Math.hypot(x - cx, z - cz);
+      if (far > reach || area < min || area > max || church || SITES.some((s) => Math.hypot(s.x - x, s.z - z) < 160)) continue;
+      for (const [dx, dz, half] of [[Math.cos(a), -Math.sin(a), w0], [-Math.cos(a), Math.sin(a), w0], [Math.sin(a), Math.cos(a), d0], [-Math.sin(a), -Math.cos(a), d0]]) {
+        const r = half * 0.56 + 2.3, px = x + dx * r, pz = z + dz * r, y = world.height(px, pz);
+        const flat = [-3, -1.5, 0, 1.5, 3].every((k) => { const qx = px - dz * k, qz = pz + dx * k; return walker.standable(qx, qz) && Math.abs(world.height(qx, qz) - y) < 0.7 && houses.top(qx, qz, 1.1) === -Infinity && near.cover(qx, qz)[0] < 110 && near.cover(qx, qz)[1] < 90; });
+        if (!flat) continue;
+        const at = new THREE.Vector3(px, y, pz);
+        const spot = journey.search(px, pz, 13, 45, 0.42, (qx, qz) => {
+          const from = new THREE.Vector3(qx, world.height(qx, qz), qz), free = (k: number) => houses.top(px + (qx - px) * k, pz + (qz - pz) * k, 0.8) === -Infinity;
+          return journey.walkable(px, pz, from) && journey.walkable(qx, qz, at) && [0.1, 0.3, 0.5, 0.7, 0.9].every(free);
+        });
+        if (!spot) continue;
+        const cost = far + spot.distanceTo(at) * 3 + walker.slope(px, pz) * 80;
+        if (cost < least) { least = cost; best = [name, round(px), round(pz), round(Math.atan2(dx, -dz)), round(spot.x), round(spot.z), round(x), round(z)]; }
+      }
+    }
+    return best;
+  };
+  const alps: Dairy[] = [], valley: Dairy[] = [];
+  for (const a of ALPS) { const d = await pick(a, 260, 40, 420); if (d) alps.push(d); else console.log('Kein Platz:', a[0]); }
+  for (const t of TOWNS) { const d = await pick(t, 700, 150, 520); if (d) valley.push(d); else console.log('Kein Platz:', t[0]); }
+  near.pins = [];
+  return { alps, dairies: valley };
 }

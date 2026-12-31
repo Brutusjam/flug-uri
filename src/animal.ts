@@ -3,6 +3,8 @@ import { figureMaterial } from './figure';
 import { TriangleSoup, type V3 } from './mesh';
 
 export type Kind = 'steinbock' | 'gaemse' | 'murmeltier';
+/** Kühe weiden nur, gesucht und fotografiert werden sie nicht */
+type Beast = Kind | 'kuh';
 type P3 = [number, number, number];
 
 const Y = new THREE.Vector3(0, 1, 0);
@@ -122,11 +124,54 @@ function marmot(): Parts {
   };
 }
 
+/** Braunvieh: graubraun mit hellem Maul und Glocke */
+function cow(): Parts {
+  const COAT: V3 = [0.58, 0.47, 0.37], DARK: V3 = [0.36, 0.28, 0.23], PALE: V3 = [0.86, 0.8, 0.7], PINK: V3 = [0.88, 0.66, 0.58], HOOF: V3 = [0.16, 0.13, 0.12], BELL: V3 = [0.78, 0.6, 0.25];
+  const body = new Clay()
+    .blob([0, 1, 0.05], [0.39, 0.43, 0.82], COAT)
+    .blob([0, 1.02, -0.48], [0.34, 0.42, 0.36], tone(COAT, 0.94))
+    .blob([0, 1.1, 0.6], [0.36, 0.34, 0.34], COAT)
+    .blob([0, 0.8, 0.08], [0.33, 0.3, 0.62], tone(COAT, 1.12))
+    .blob([0, 0.68, 0.5], [0.16, 0.14, 0.18], PINK)
+    .rod([0, 1.3, 0.86], [0, 0.72, 0.97], 0.03, 0.02, COAT)
+    .blob([0, 0.62, 0.98], [0.04, 0.13, 0.04], DARK);
+  for (const [x, z] of [[0.07, 0.42], [-0.07, 0.42], [0.07, 0.56], [-0.07, 0.56]]) body.rod([x, 0.6, z], [x, 0.52, z], 0.02, 0.015, PINK);
+  const neck = new Clay()
+    .rod([0, -0.1, 0.12], [0, 0.17, -0.42], 0.31, 0.18, COAT)
+    .blob([0, -0.16, -0.12], [0.08, 0.22, 0.26], tone(COAT, 0.92))
+    .blob([0, 0.2, -0.5], [0.16, 0.17, 0.17], COAT)
+    .rod([0, 0.18, -0.55], [0, 0.03, -0.78], 0.15, 0.105, COAT)
+    .blob([0, 0.01, -0.8], [0.125, 0.105, 0.09], PALE)
+    .blob([0, 0.035, -0.875], [0.085, 0.05, 0.03], HOOF)
+    .blob([0, 0.34, -0.47], [0.09, 0.05, 0.07], PALE)
+    // Riemen und Glocke
+    .rod([0.16, 0.12, -0.3], [0.1, -0.16, -0.36], 0.024, 0.024, DARK)
+    .rod([-0.16, 0.12, -0.3], [-0.1, -0.16, -0.36], 0.024, 0.024, DARK)
+    .rod([0, -0.14, -0.36], [0, -0.33, -0.36], 0.05, 0.095, BELL)
+    .blob([0, -0.34, -0.36], [0.025, 0.03, 0.025], DARK);
+  for (const k of [1, -1]) {
+    neck.blob([0.2 * k, 0.24, -0.44], [0.1, 0.05, 0.035], tone(COAT, 0.85), 0, -0.25 * k);
+    neck.blob([0.137 * k, 0.2, -0.6], [0.018, 0.026, 0.026], [0.06, 0.05, 0.04]);
+    neck.rod([0.09 * k, 0.33, -0.46], [0.25 * k, 0.41, -0.5], 0.034, 0.025, PALE).rod([0.25 * k, 0.41, -0.5], [0.27 * k, 0.55, -0.56], 0.025, 0.008, DARK);
+  }
+  const leg = (r: number) => new Clay()
+    .blob([0, 0, 0], [0.13, 0.24, r], COAT)
+    .rod([0, -0.1, 0], [0, -0.45, 0.02], 0.1, 0.058, COAT)
+    .rod([0, -0.45, 0.02], [0, -0.78, 0], 0.056, 0.045, DARK)
+    .rod([0, -0.77, 0], [0, -0.86, -0.02], 0.055, 0.068, HOOF);
+  return {
+    body: body.geometry(), neck: neck.geometry(), front: leg(0.16).geometry(), hind: leg(0.22).geometry(),
+    neckAt: [0, 1.14, -0.68], frontAt: [0.19, 0.86, -0.5], hindAt: [0.2, 0.86, 0.62],
+    graze: -1.2, scale: 1, tall: 1.6,
+  };
+}
+const tone = (c: V3, k: number): V3 => [c[0] * k, c[1] * k, c[2] * k];
+
 const cache = new Map<string, Parts>();
-function parts(kind: Kind, male: boolean) {
+function parts(kind: Beast, male: boolean) {
   const key = kind + male;
   let p = cache.get(key);
-  if (!p) cache.set(key, (p = kind === 'murmeltier' ? marmot() : hoofed(kind === 'gaemse', male)));
+  if (!p) cache.set(key, (p = kind === 'kuh' ? cow() : kind === 'murmeltier' ? marmot() : hoofed(kind === 'gaemse', male)));
   return p;
 }
 const mat = figureMaterial();
@@ -156,7 +201,7 @@ export class Animal extends THREE.Group {
   private u = 0;
   private v = 0;
 
-  constructor(readonly kind: Kind, male: boolean) {
+  constructor(readonly kind: Beast, male: boolean) {
     super();
     this.p = parts(kind, male);
     const { p } = this;

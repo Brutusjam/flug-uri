@@ -46,6 +46,8 @@ export class Journey {
   high = false;
   /** Getragenes Kind: Landen geht nur am Ziel */
   cargo: THREE.Vector3 | null = null;
+  /** Bevorzugter Landeplatz beim Ziel einer Aufgabe */
+  pad: THREE.Vector3 | null = null;
 
   constructor(
     private readonly world: World,
@@ -88,7 +90,7 @@ export class Journey {
     this.mode = 'ride';
     this.bird = 'circle';
     this.perch = this.messageFor = 0;
-    this.landing = this.cargo = null;
+    this.landing = this.cargo = this.pad = null;
     this.walker.speed = 0;
     this.feet.copy(this.flight.pos);
   }
@@ -210,6 +212,8 @@ export class Journey {
   private ahead() {
     const { pos, yaw, speed } = this.flight;
     if (this.cargo) return Math.hypot(this.cargo.x - pos.x, this.cargo.z - pos.z) < 280 && pos.y - this.cargo.y < 200 ? this.cargo : null;
+    const { pad } = this;
+    if (pad && Math.hypot(pad.x - pos.x, pad.z - pos.z) < 260 && pos.y - pad.y < 200) return pad.setY(this.world.height(pad.x, pad.z));
     if (pos.y - this.world.height(pos.x, pos.z) > LOW) return null;
     const d = Math.min(70, speed * 0.8);
     return this.search(pos.x + Math.sin(yaw) * d, pos.z - Math.cos(yaw) * d, 0, 170, FLAT, (x, z) => {

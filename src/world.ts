@@ -126,7 +126,9 @@ function level({ cells, pad, step }: TileMeta, x0: number, z0: number, { heights
 }
 
 /** Tiergruppen: Art, Ort, Landeplatz. Wanderer: Ort, Landeplatz, Ziel an der Sonne. Vorab gesucht mit `survey.ts`. */
-export interface Sites { herds: [number, number, number, number, number][]; lost: [number, number, number, number, number, number][] }
+/** Käserei: Name, Platz vor dem Haus, Richtung weg vom Haus (0 = Norden), Landeplatz, Hausmitte */
+export type Dairy = [string, number, number, number, number, number, number, number];
+export interface Sites { alps: Dairy[]; dairies: Dairy[]; herds: [number, number, number, number, number][]; lost: [number, number, number, number, number, number][] }
 /** Zahlen je Haus: x, z, Breite, Tiefe, Höhe, Drehung, Kirche, Boden, tiefste Ecke */
 export const HOUSE = 9;
 
