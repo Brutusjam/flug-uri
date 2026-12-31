@@ -32,6 +32,9 @@ const FAR = { e0: 2648000, n0: 1128000, e1: 2728000, n1: 1220000, step: 40 };
 // Erste Etappe: Urnersee und unteres Reusstal, ganz enthalten. Dazu der Kanton südlich davon.
 const FIRST = { e0: 2684000, n0: 1179000, e1: 2698000, n1: 1207000 };
 const SOUTH = { e1: 2698000, n1: 1181500, around: 1000 };
+// Die Gotthardstrasse gehört zu Uri wie die Schöllenen, darum geht es über den Pass bis Airolo weiter
+const GOTTHARD = { e0: 2682400, n0: 1151200, e1: 2694000, n1: 1160500 };
+const within = (a, e, n) => e > a.e0 && e < a.e1 && n > a.n0 && n < a.n1;
 // Ursprung der Spielwelt: x = Ost, z = Süd, y = Meter über Meer
 const ORIGIN = { e: 2690000, n: 1195000 };
 
@@ -408,7 +411,9 @@ function places(dir, inUri) {
   // `see`: aus welcher Entfernung der Name erscheint; `find`: entdeckbar
   const add = (p, kind, see, find) => {
     if (out.some((q) => q.k === kind && q.n === p.n.replace(/ UR$/, '') && Math.hypot(q.x + ORIGIN.e - p.e, ORIGIN.n - q.z - p.no) < 1500)) return;
-    const uri = inUri(p.e, p.no);
+    // Pässe heissen in jeder Landessprache anders, der erste Name gilt
+    if (kind === 'pass' && out.some((q) => q.k === kind && Math.hypot(q.x + ORIGIN.e - p.e, ORIGIN.n - q.z - p.no) < 60)) return;
+    const uri = inUri(p.e, p.no) || within(GOTTHARD, p.e, p.no);
     const y = kind === 'peak' ? p.h || p.z : p.z;
     out.push({ n: p.n.replace(/ UR$/, ''), k: kind, x: Math.round(p.e - ORIGIN.e), z: Math.round(ORIGIN.n - p.no), y: Math.round(y), see: Math.round(see), ...(find && (uri || p.o === 'Strassenpass') && region(p.e, p.no) > 300 ? { find: 1 } : {}) });
   };
@@ -424,14 +429,15 @@ function places(dir, inUri) {
   }
   const POP = { "10'000 bis 49'999": 14000, "2'000 bis 9'999": 11000, "1'000 bis 1'999": 9000, '100 bis 999': 6500, '50 bis 99': 3000, '20 bis 49': 2200 };
   // Die bekannten Passstrassen liegen auf der Kantonsgrenze und sollen trotzdem weit herum sichtbar und entdeckbar sein
-  for (const p of pkt) if (p.o === 'Strassenpass' && (inRegion(p) || p.n === 'Gotthardpass') && !/^(Passo|Pass) /.test(p.n)) add(p, 'pass', 9000, true);
-  for (const p of pkt) {
+  for (const p of pkt) if (p.o === 'Strassenpass' && inRegion(p) && !/^(Passo|Pass|Col) /.test(p.n)) add(p, 'pass', 9000, true);
+  const german = (p) => +/^(Passo|Pass|Col|Bocchetta) /.test(p.n);
+  for (const p of pkt.sort((a, b) => german(a) - german(b))) {
     if (p.o === 'Ort' && POP[p.pop] && inRegion(p)) add(p, 'ort', POP[p.pop], POP[p.pop] >= 6500);
     if (p.o === 'Ort' && p.pop === '< 20' && inRegion(p)) add(p, 'weiler', 1300, false);
-    if (p.o === 'Pass' && inRegion(p) && !/^(Passo del San|Pass Alpsu|Pass dal Furca)/.test(p.n)) add(p, 'pass', 3500, true);
+    if (p.o === 'Pass' && inRegion(p)) add(p, 'pass', 3500, true);
   }
   // Die CSV nennt keine Talgrösse, darum sind die grösseren Täler hier von Hand gewählt
-  const MAIN_VALLEYS = new Set(['Erstfeldertal', 'Grosstal', 'Chlital', 'Riedertal', 'Gitschital', 'Gruontal', 'Brunnital', 'Choltal', 'Schächental', 'Meiental', 'Göschenertal', 'Voralp', 'Chelenalptal', 'Fellital', 'Unteralp', 'Witenwasseren', 'Gorneren']);
+  const MAIN_VALLEYS = new Set(['Erstfeldertal', 'Grosstal', 'Chlital', 'Riedertal', 'Gitschital', 'Gruontal', 'Brunnital', 'Choltal', 'Schächental', 'Meiental', 'Göschenertal', 'Voralp', 'Chelenalptal', 'Fellital', 'Unteralp', 'Witenwasseren', 'Gorneren', 'Val Tremola', 'Val Canaria']);
   for (const p of ply) {
     if (!inRegion(p)) continue;
     if (/^(Tal|Haupttal)$/.test(p.o)) add(p, 'tal', MAIN_VALLEYS.has(p.n) ? 7000 : 1800, MAIN_VALLEYS.has(p.n));
@@ -442,6 +448,7 @@ function places(dir, inUri) {
   add({ n: 'Reusstal', o: 'Tal', e: 2691300, no: 1191300, z: 450 }, 'tal', 12000, true);
   add({ n: 'Urserental', o: 'Tal', e: 2685800, no: 1164600, z: 1450 }, 'tal', 12000, true);
   add({ n: 'Schöllenen', o: 'Tal', e: 2688050, no: 1167700, z: 1300 }, 'tal', 7000, true);
+  add({ n: 'Leventina', o: 'Tal', e: 2691300, no: 1153200, z: 1100 }, 'tal', 9000, true);
   const ruetli = pkt.find((p) => p.n === 'Rütli' && Math.hypot(p.e - 2687815, p.no - 1202660) < 50);
   if (ruetli) add(ruetli, 'ort', 6500, true);
   return out;
@@ -481,8 +488,7 @@ function outline() {
   };
   const cells = Array.from({ length: RW * RH }, (_, k) => at(k % RW, (k / RW) | 0));
   const uri = signed(cells.map(([e, n]) => +inUri(e, n)));
-  const inFirst = ([e, n]) => e > FIRST.e0 && e < FIRST.e1 && n > FIRST.n0 && n < FIRST.n1;
-  return signed(cells.map((c, k) => +(inFirst(c) || (uri[k] > -SOUTH.around && c[0] < SOUTH.e1 && c[1] < SOUTH.n1))));
+  return signed(cells.map((c, k) => +(within(FIRST, ...c) || within(GOTTHARD, ...c) || (uri[k] > -SOUTH.around && c[0] < SOUTH.e1 && c[1] < SOUTH.n1))));
 }
 const reach = outline();
 /** Abstand zum Rand des Spielgebiets in Metern, aussen negativ */
