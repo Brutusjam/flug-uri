@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="de-CH">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Flug über Uri</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M1 12c6-2 10 0 15 7 5-7 9-9 15-7-6 1-10 5-15 14C11 17 7 13 1 12z' fill='%23573a26'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="Flug als Adler über Uri"></canvas>
+    <div id="tags" aria-hidden="true"></div>
+
+    <div id="hud" hidden>
+      <div class="count"><i class="mark got"></i><span id="count"></span></div>
+      <div class="dial">
+        <span id="dir"></span>
+        <span><b id="alt"></b> m ü. M.</span>
+      </div>
+      <p id="keys"><span><kbd>A</kbd><kbd>D</kbd> Kurve</span><span><kbd>W</kbd><kbd>S</kbd> steigen, sinken</span><span><kbd>Leertaste</kbd> Flügelschlag</span><span><kbd>Umschalt</kbd> Sturzflug</span><span><kbd>Esc</kbd> Pause</span></p>
+    </div>
+    <div id="toast" role="status"></div>
+    <p id="hint" role="status"></p>
+    <button id="credit" type="button">© swisstopo · Quellen</button>
+
+    <main id="menu">
+      <h1>Flug über Uri</h1>
+      <p class="lead">Du bist ein Steinadler. Flieg vom Urnersee über Altdorf ins untere Reusstal und entdecke Berge, Täler und Orte.</p>
+      <dl>
+        <div><dt><kbd>A</kbd><kbd>D</kbd> oder <kbd>←</kbd><kbd>→</kbd></dt><dd>Kurve fliegen</dd></div>
+        <div><dt><kbd>W</kbd><kbd>S</kbd> oder <kbd>↑</kbd><kbd>↓</kbd></dt><dd>steigen und sinken</dd></div>
+        <div><dt><kbd>Leertaste</kbd></dt><dd>Flügelschlag, bringt Höhe und Tempo</dd></div>
+        <div><dt><kbd>Umschalt</kbd></dt><dd>Sturzflug</dd></div>
+        <div><dt>Maustaste halten</dt><dd>der Adler folgt dem Mauszeiger</dd></div>
+        <div><dt>Mausrad</dt><dd>Abstand der Kamera</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Pause</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>zurück zum Start</dd></div>
+      </dl>
+      <button id="go" type="button" disabled>Uri wird geladen …</button>
+      <p id="error" role="alert"></p>
+    </main>
+
+    <dialog id="sources">
+      <h2>Quellen</h2>
+      <p>Gelände, Gewässer, Wald, Strassen, Gebäudestandorte, Kantonsgrenze und Namen: abgeleitet von Daten des <a href="https://www.swisstopo.admin.ch/de/nutzungsbedingungen-kostenlose-geodaten-und-geodienste" target="_blank" rel="noopener">Bundesamts für Landestopografie swisstopo</a> (swissALTIRegio, Basiskarte als Vektorkacheln, swissBOUNDARIES3D, swissNAMES3D). © swisstopo</p>
+      <p>Farben, Licht, Wolken, Bäume, Hausformen und Adler sind eigene Grafik.</p>
+      <h3>Höhenmodell swissALTIRegio</h3>
+      <p class="small">Bundesamt für Landestopografie swisstopo; Tarquini S., I. Isola, M. Favalli, A. Battistini, G. Dotta (2023). TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1). Istituto Nazionale di Geofisica e Vulcanologia (INGV). https://doi.org/10.13127/tinitaly/1.1; DGM Österreich, geoland.at; DGM1, Bayerische Vermessungsverwaltung – www.geodaten.bayern.de; DGM 1 Baden-Württemberg: LGL, www.lgl-bw.de, dl-de/by-2-0; RGEAlti, Institut National de l’information géographique et forestière, données originales téléchargées sur https://geoservices.ign.fr/rgealti#telechargement5m, mise à jour du juillet 2023</p>
+      <h3>Schrift und Technik</h3>
+      <p class="small">Alegreya und Alegreya Sans von Juan Pablo del Peral, Huerta Tipográfica (SIL Open Font License). Three.js (MIT).</p>
+      <form method="dialog"><button>Schliessen</button></form>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

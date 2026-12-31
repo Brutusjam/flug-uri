@@ -1,0 +1,75 @@
+@import '@fontsource/alegreya-sans/500.css';
+@import '@fontsource/alegreya-sans/800.css';
+@import '@fontsource/alegreya/600.css';
+@import '@fontsource/alegreya/600-italic.css';
+
+:root {
+  --paper: #fffdf2;
+  --ink: #16303a;
+  --deep: rgba(18, 46, 56, 0.82);
+  --gold: #ffc94a;
+  --glow: 0 0 3px rgba(18, 46, 56, 0.9), 0 1px 5px rgba(18, 46, 56, 0.75), 0 0 12px rgba(18, 46, 56, 0.45);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #a9d6e0; color: var(--paper); font: 500 17px/1.45 'Alegreya Sans', sans-serif; }
+[hidden] { display: none !important; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+
+/* Beschriftung */
+#tags { position: fixed; inset: 0; overflow: hidden; pointer-events: none; text-shadow: var(--glow); }
+.tag { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; white-space: nowrap; line-height: 1.05; opacity: 0; transition: opacity 0.35s; will-change: transform; padding-bottom: 7px; }
+.tag.on { opacity: 1; }
+.name { font-weight: 800; font-size: 23px; letter-spacing: 0.01em; }
+.alt { font-size: 16px; color: #fdf3cf; }
+.weiler .name, .pass .name { font-size: 17px; font-weight: 500; }
+.tal .name, .see .name, .gletscher .name { font: italic 600 25px/1.05 'Alegreya', serif; letter-spacing: 0.08em; }
+.mark { display: block; width: 11px; height: 11px; margin: 6px 0 -3px; rotate: 45deg; background: rgba(30, 70, 80, 0.7); border: 2px solid var(--paper); box-shadow: 0 0 5px rgba(18, 46, 56, 0.7); transition: background 0.5s; }
+.got .mark, .mark.got { background: var(--gold); }
+.stem { position: absolute; top: calc(100% - 3px); width: 2px; background: linear-gradient(var(--paper), rgba(255, 253, 242, 0.35)); }
+
+/* Anzeige im Flug */
+.count { position: fixed; top: 20px; left: 24px; display: flex; align-items: center; gap: 12px; font-size: 20px; text-shadow: var(--glow); }
+.count .mark { margin: 0; }
+.dial { position: fixed; left: 24px; bottom: 18px; display: flex; gap: 20px; font-size: 18px; text-shadow: var(--glow); font-variant-numeric: tabular-nums lining-nums; }
+.dial b { font-weight: 800; }
+#dir { min-width: 5.6em; }
+#keys { position: fixed; left: 50%; bottom: 14px; translate: -50% 0; margin: 0; padding: 7px 18px; display: flex; flex-wrap: wrap; gap: 4px 20px; width: max-content; max-width: 94vw; background: var(--deep); border-radius: 8px; transition: opacity 1s; }
+#keys.gone { opacity: 0; }
+kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin: 0 2px 0 0; text-align: center; font: 500 0.88em/1.6 'Alegreya Sans', sans-serif; color: var(--ink); background: var(--paper); border-radius: 4px; }
+#credit { position: fixed; right: 18px; bottom: 14px; padding: 4px 8px; background: none; border: 0; font-size: 15px; text-shadow: var(--glow); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; }
+#credit:hover { text-decoration-color: currentColor; }
+#hint { position: fixed; top: 84px; left: 50%; translate: -50% 0; margin: 0; padding: 7px 18px; background: var(--deep); border-radius: 8px; opacity: 0; transition: opacity 0.4s; }
+#hint.on { opacity: 1; }
+#toast { position: fixed; top: 15%; left: 50%; translate: -50% 0; text-align: center; text-shadow: var(--glow); pointer-events: none; opacity: 0; transform: translateY(8px); transition: opacity 0.5s, transform 0.5s; }
+#toast.on { opacity: 1; transform: none; }
+#toast strong { display: block; font: 600 54px/1.1 'Alegreya', serif; }
+#toast span { font-size: 20px; }
+#toast .what { color: var(--gold); }
+
+/* Startbild und Pause */
+#menu { position: fixed; inset: 0 auto 0 0; width: min(680px, 100%); padding: 40px 210px 40px 44px; display: flex; flex-direction: column; justify-content: center; gap: 20px; background: linear-gradient(90deg, rgba(18, 46, 56, 0.92) 55%, rgba(18, 46, 56, 0.6) 75%, rgba(18, 46, 56, 0)); overflow: auto; transition: opacity 0.5s, visibility 0.5s; }
+#menu.gone { opacity: 0; visibility: hidden; pointer-events: none; }
+h1 { margin: 0; font: 600 58px/1 'Alegreya', serif; text-wrap: balance; }
+.lead { margin: 0; font-size: 20px; max-width: 24em; }
+dl { margin: 0; display: grid; gap: 8px; max-width: 390px; }
+dl div { display: grid; grid-template-columns: 175px 1fr; align-items: baseline; gap: 12px; }
+dd { margin: 0; }
+#go { align-self: flex-start; padding: 11px 28px; border: 0; border-radius: 8px; background: var(--gold); color: var(--ink); font-size: 21px; font-weight: 800; }
+#go:hover:enabled { background: #ffd873; }
+#go:disabled { background: #b9cbcd; cursor: progress; }
+#error { margin: 0; color: #ffd0b8; }
+#error:empty { display: none; }
+dialog { max-width: 640px; border: 0; border-radius: 10px; padding: 26px 32px; color: var(--ink); background: var(--paper); }
+dialog::backdrop { background: rgba(18, 46, 56, 0.6); }
+dialog h2 { margin: 0 0 8px; font: 600 32px/1.1 'Alegreya', serif; }
+dialog h3 { margin: 18px 0 4px; font-size: 17px; }
+dialog p { margin: 0 0 10px; }
+dialog a { color: #0d5f74; }
+.small { font-size: 14px; overflow-wrap: anywhere; }
+dialog button { padding: 7px 20px; border: 0; border-radius: 6px; background: var(--ink); color: var(--paper); }
+@media (max-width: 1150px) { #keys { bottom: 52px; } }
+@media (max-width: 700px) { #menu { padding-right: 44px; background: rgba(18, 46, 56, 0.9); } }
+@media (max-height: 720px) { #menu { justify-content: flex-start; } h1 { font-size: 44px; } }
+@media (prefers-reduced-motion: reduce) { .tag, #toast, #menu, #hint, #keys { transition: none; } }

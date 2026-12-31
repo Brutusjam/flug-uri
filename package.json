@@ -1,0 +1,30 @@
+{
+  "name": "flug-uri",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "fliegen": "vite build --logLevel warn && vite preview --open",
+    "data": "node scripts/build-data.mjs"
+  },
+  "dependencies": {
+    "@fontsource/alegreya": "^6.0.1",
+    "@fontsource/alegreya-sans": "^6.0.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "@napi-rs/canvas": "^1.2.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "extract-zip": "^2.0.1",
+    "geotiff": "^3.0.5",
+    "pbf": "^5.2.1",
+    "sharp": "^0.35.6",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
