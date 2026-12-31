@@ -1,0 +1,381 @@
+import * as THREE from 'three';
+import { STAND } from './eagle';
+import type { Controls, Flight } from './flight';
+import type { Houses } from './houses';
+import type { Trees } from './trees';
+import type { Walker } from './walk';
+import type { World } from './world';
+
+/** Bis zu dieser Höhe über Boden kann man landen */
+const LOW = 150;
+/** Grösste Steigung eines Landeplatzes */
+const FLAT = 0.55;
+const EDGE = 700;
+/** So nah muss man zum Aufsteigen beim Adler sein */
+const REACH = 5.5;
+
+/**
+ * Wo das Mädchen und der Adler gerade sind:
+ * ride reiten, land anfliegen, off absteigen, foot zu Fuss, on aufsteigen.
+ * Zu Fuss ist der Adler: rest noch am Boden, circle am Himmel, come im Anflug, wait bereit.
+ */
+export class Journey {
+  mode: 'ride' | 'land' | 'off' | 'foot' | 'on' = 'ride';
+  bird: 'rest' | 'circle' | 'come' | 'wait' = 'circle';
+  /** 0 fliegt, 1 steht mit gefalteten Flügeln */
+  perch = 0;
+  /** Standort der Figur, beim Reiten unter dem Adler */
+  readonly feet = new THREE.Vector3();
+  private readonly spot = new THREE.Vector3();
+  private readonly vel = new THREE.Vector3();
+  private readonly from = new THREE.Vector3();
+  private readonly to = new THREE.Vector3();
+  private readonly tmp = new THREE.Vector3();
+  private landing: THREE.Vector3 | null = null;
+  private time = 0;
+  private angle = 0;
+  private lookAt = 0;
+  private launch = 0;
+  private leash = 60;
+  private message = '';
+  private messageFor = 0;
+  private sound?: AudioContext;
+
+  constructor(
+    private readonly world: World,
+    private readonly flight: Flight,
+    private readonly walker: Walker,
+    private readonly houses: Houses,
+    private readonly trees: Trees,
+  ) {
+    this.feet.copy(flight.pos);
+  }
+
+  get onFoot() { return this.mode === 'foot' || this.mode === 'off' || this.mode === 'on'; }
+  get riding() { return this.mode === 'ride' || this.mode === 'land'; }
+  get airborne() { return this.mode === 'off' || this.mode === 'on' || (this.mode === 'foot' && !this.walker.grounded); }
+
+  /** Hinweis am oberen Rand */
+  get note() {
+    if (this.messageFor > 0) return this.message;
+    if (this.mode !== 'foot') return '';
+    return { '': '', steil: 'Hier ist es zu steil.', wasser: 'Hier ist das Wasser zu tief.', rand: 'Hier endet das Gebiet der ersten Etappe.' }[this.walker.blocked];
+  }
+  /** Taste und Text der möglichen Aktion */
+  get offer(): [string, string] {
+    if (this.mode === 'ride') return this.landing ? ['E', 'Landen'] : ['', ''];
+    if (this.mode !== 'foot') return ['', ''];
+    const d = Math.hypot(this.flight.pos.x - this.feet.x, this.flight.pos.z - this.feet.z);
+    if (this.bird === 'wait') return d < REACH ? ['E', 'Aufsteigen'] : ['E', `Näher rufen, der Adler wartet ${Math.round(d)} m entfernt`];
+    if (this.bird === 'come') return ['', 'Der Adler kommt'];
+    return d < REACH && this.bird === 'rest' ? ['E', 'Aufsteigen'] : ['E', 'Adler rufen'];
+  }
+
+  private say(text: string) {
+    this.message = text;
+    this.messageFor = 2.6;
+  }
+
+  reset() {
+    this.flight.reset();
+    this.mode = 'ride';
+    this.bird = 'circle';
+    this.perch = this.messageFor = 0;
+    this.landing = null;
+    this.walker.speed = 0;
+    this.feet.copy(this.flight.pos);
+  }
+
+  jump() {
+    if (this.mode === 'foot') this.walker.jump();
+  }
+
+  /** Taste E */
+  act() {
+    const { flight } = this;
+    if (this.mode === 'ride') {
+      const high = flight.pos.y - this.world.height(flight.pos.x, flight.pos.z);
+      const spot = this.ahead();
+      if (!spot) return this.say(high > LOW ? 'Flieg tiefer, um zu landen.' : 'Hier ist kein flacher Platz zum Landen.');
+      this.spot.copy(spot);
+      flight.forward(this.vel).multiplyScalar(flight.speed);
+      this.time = 0;
+      this.mode = 'land';
+    } else if (this.mode === 'foot') {
+      const near = Math.hypot(flight.pos.x - this.feet.x, flight.pos.z - this.feet.z) < REACH;
+      if ((this.bird === 'wait' || this.bird === 'rest') && near) this.mount();
+      else if (this.bird === 'wait') this.come(null);
+      else if (this.bird === 'circle' || this.bird === 'rest') this.call();
+    }
+  }
+
+  // ---------- Landeplätze
+
+  /** Flach, trocken, frei von Wald, Bäumen und Häusern */
+  landable(x: number, z: number, flat = FLAT) {
+    const { world, walker } = this;
+    if (!world.near.contains(x, z, EDGE + 10) || walker.water(x, z) || walker.slope(x, z) > flat || world.near.cover(x, z)[0] > 110) return false;
+    if (this.houses.top(x, z, 7) > -Infinity) return false;
+    const y = world.height(x, z);
+    for (let i = 0; i < 8; i++) {
+      const px = x + Math.cos(i * 0.785) * 3.2, pz = z + Math.sin(i * 0.785) * 3.2;
+      if (walker.water(px, pz) || Math.abs(world.height(px, pz) - y) > 3.2 * flat * 1.25) return false;
+    }
+    this.tmp.set(x, y, z);
+    this.trees.pushOut(this.tmp, 2.6);
+    return this.tmp.x === x && this.tmp.z === z;
+  }
+
+  /** Nächster Platz rund um einen Punkt, der `ok` erfüllt */
+  private search(x: number, z: number, r0: number, r1: number, flat: number, ok: (x: number, z: number) => boolean) {
+    for (let r = r0; r <= r1; r += Math.max(3, r * 0.12)) {
+      const n = r === 0 ? 1 : Math.min(28, Math.max(8, Math.round(r * 0.9)));
+      for (let i = 0; i < n; i++) {
+        const a = ((i + (r % 2) * 0.5) / n) * Math.PI * 2;
+        const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        if (this.landable(px, pz, flat) && ok(px, pz)) return new THREE.Vector3(px, this.world.height(px, pz), pz);
+      }
+    }
+    return null;
+  }
+
+  private ahead() {
+    const { pos, yaw, speed } = this.flight;
+    if (pos.y - this.world.height(pos.x, pos.z) > LOW) return null;
+    const d = Math.min(70, speed * 0.8);
+    return this.search(pos.x + Math.sin(yaw) * d, pos.z - Math.cos(yaw) * d, 0, 170, FLAT, (x, z) => {
+      const y = this.world.height(x, z);
+      return y < pos.y + 5 && pos.y - y < LOW * 1.5;
+    });
+  }
+
+  /** Kann das Mädchen in gerader Linie dorthin gehen? */
+  private walkable(x: number, z: number) {
+    const a = this.feet;
+    const d = Math.hypot(x - a.x, z - a.z);
+    const n = Math.ceil(d / 1.5);
+    let last = this.world.height(a.x, a.z);
+    for (let i = 1; i <= n; i++) {
+      const px = a.x + ((x - a.x) * i) / n, pz = a.z + ((z - a.z) * i) / n;
+      const h = this.world.height(px, pz);
+      if (this.walker.water(px, pz) || h - last > (d / n) * 1.05 || last - h > (d / n) * 1.4) return false;
+      last = h;
+    }
+    return true;
+  }
+
+  private call() {
+    const { x, z } = this.feet;
+    const walk = (px: number, pz: number) => this.walkable(px, pz);
+    const spot = this.search(x, z, 4.5, 400, FLAT, walk) ?? this.search(x, z, 4.5, 90, 1, walk);
+    this.come(spot);
+  }
+
+  /** Kommt man zu Fuss nicht zum Adler, holt er das Mädchen dort ab, wo es steht. */
+  private come(at: THREE.Vector3 | null) {
+    const { x, z } = this.feet;
+    let spot = at;
+    for (let i = 0; i < 16 && !spot; i++) {
+      const px = x + Math.cos(i * 0.4) * 3.6, pz = z + Math.sin(i * 0.4) * 3.6;
+      if (!this.walker.water(px, pz) && this.houses.top(px, pz, 2) === -Infinity) spot = new THREE.Vector3(px, this.world.height(px, pz), pz);
+    }
+    if (!spot) return this.say('Der Adler findet hier keinen Landeplatz. Geh ein Stück weiter.');
+    this.whistle();
+    this.spot.copy(spot);
+    const d = Math.hypot(spot.x - x, spot.z - z);
+    this.leash = Math.max(60, d * 1.5);
+    if (d > 25) this.say('Der Adler landet beim nächsten flachen Platz.');
+    this.bird = 'come';
+    this.time = 0;
+  }
+
+  private whistle() {
+    const ctx = (this.sound ??= new AudioContext());
+    void ctx.resume();
+    const t = ctx.currentTime + 0.02;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.setValueAtTime(1500, t);
+    o.frequency.exponentialRampToValueAtTime(2500, t + 0.16);
+    o.frequency.setValueAtTime(1900, t + 0.24);
+    o.frequency.exponentialRampToValueAtTime(2900, t + 0.42);
+    o.frequency.exponentialRampToValueAtTime(1700, t + 0.68);
+    g.gain.setValueAtTime(0, t);
+    for (const [at, v] of [[0.04, 0.07], [0.17, 0.05], [0.21, 0], [0.26, 0.08], [0.5, 0.06], [0.7, 0]]) g.gain.linearRampToValueAtTime(v, t + at);
+    o.connect(g).connect(ctx.destination);
+    o.start(t);
+    o.stop(t + 0.75);
+  }
+
+  // ---------- Auf- und Absteigen
+
+  /** Sitzplatz des stehenden Adlers auf Fusshöhe der Figur */
+  private seat(out: THREE.Vector3) {
+    const { pos, yaw } = this.flight;
+    return out.set(pos.x + Math.sin(yaw) * 1.05, pos.y, pos.z - Math.cos(yaw) * 1.05);
+  }
+
+  private dismount() {
+    const { yaw, pos } = this.flight;
+    this.seat(this.from);
+    // auf der Seite absteigen, die besser begehbar ist
+    let best = Infinity;
+    for (const k of [1, -1]) {
+      const x = pos.x + Math.cos(yaw) * 2.3 * k, z = pos.z + Math.sin(yaw) * 2.3 * k;
+      const cost = (this.walker.standable(x, z) ? 0 : 100) + Math.abs(this.world.height(x, z) - this.spot.y);
+      if (cost < best) { best = cost; this.to.set(x, this.world.height(x, z), z); }
+    }
+    this.walker.place(this.to.x, this.to.z, yaw);
+    this.feet.copy(this.from);
+    this.mode = 'off';
+    this.bird = 'rest';
+    this.time = 0;
+  }
+
+  private mount() {
+    this.from.copy(this.feet);
+    this.mode = 'on';
+    this.time = 0;
+    this.walker.speed = 0;
+    // zum Abheben in die Richtung drehen, in der das Gelände am wenigsten ansteigt
+    let best = Infinity;
+    const { pos, yaw } = this.flight;
+    for (let i = 0; i < 16; i++) {
+      const off = ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 8;
+      const h = Math.max(...[30, 70, 130].map((d) => (this.world.height(pos.x + Math.sin(yaw + off) * d, pos.z - Math.cos(yaw + off) * d) - pos.y) / d));
+      const cost = Math.max(0, h) + Math.abs(off) * 0.05;
+      if (cost < best) { best = cost; this.launch = yaw + off; }
+    }
+  }
+
+  // ---------- Bewegung
+
+  /** Steuert den Adler von selbst zu einem Punkt. */
+  private steer(dt: number, target: THREE.Vector3, cap: number, settle: boolean) {
+    const { flight, world, vel } = this;
+    const { pos } = flight;
+    const dx = target.x - pos.x, dz = target.z - pos.z;
+    const h = Math.hypot(dx, dz);
+    const aimY = target.y + (settle ? Math.max(0, Math.min(50, (h - 5) * 0.3)) : 0);
+    const v = Math.min(cap, 0.75 * h + 0.3);
+    let vy = Math.max(-cap * 0.7, Math.min(cap * 0.6, (aimY - pos.y) * 1.1));
+    for (const t of [0, 0.7, 1.5]) {
+      const x = pos.x + vel.x * t, z = pos.z + vel.z * t;
+      const near = settle && Math.hypot(target.x - x, target.z - z) < 14;
+      const g = Math.max(world.height(x, z) + (near ? 0 : world.near.cover(x, z)[0] > 110 ? 28 : 7), near ? -Infinity : this.houses.top(x, z, 5) + 5);
+      if (pos.y < g) vy = Math.max(vy, (g - pos.y) * 1.6);
+    }
+    const e = 1 - Math.exp(-dt * 2.4);
+    vel.x += ((h > 0.01 ? (dx / h) * v : 0) - vel.x) * e;
+    vel.z += ((h > 0.01 ? (dz / h) * v : 0) - vel.z) * e;
+    vel.y += (vy - vel.y) * e;
+    pos.addScaledVector(vel, dt);
+    pos.y = Math.max(pos.y, world.height(pos.x, pos.z) + STAND);
+    const s = Math.hypot(vel.x, vel.z);
+    flight.speed = vel.length();
+    let turn = 0;
+    if (s > 1.5) {
+      const off = Math.atan2(vel.x, -vel.z) - flight.yaw;
+      turn = Math.max(-2.6, Math.min(2.6, Math.atan2(Math.sin(off), Math.cos(off)) * 3));
+      flight.yaw += turn * dt;
+    }
+    flight.bank += (turn * 0.32 * Math.min(1, s / 12) - flight.bank) * e;
+    const want = s > 6 ? Math.atan2(vel.y, s) * 0.8 : 0.12;
+    flight.pitch += (want - flight.pitch) * e;
+    flight.diving *= 1 - e;
+    // bremst mit kräftigen Schlägen, segelt sonst
+    const beat = (settle && h < 30) || vel.y > 2 ? 1 : 0;
+    flight.flapping += (beat - flight.flapping) * e;
+    return settle && h < 0.6 && pos.y < target.y + 0.5;
+  }
+
+  private touchDown() {
+    const { flight } = this;
+    flight.pos.copy(this.spot);
+    flight.bank = flight.flapping = flight.speed = 0;
+    this.vel.set(0, 0, 0);
+  }
+
+  update(dt: number, c: Controls) {
+    const { flight, walker } = this;
+    this.messageFor -= dt;
+    this.time += dt;
+    const drag = c.takeDrag();
+    const down = this.mode === 'off' || this.mode === 'on' || (this.mode === 'foot' && (this.bird === 'rest' || this.bird === 'wait'));
+    this.perch = Math.max(0, Math.min(1, this.perch + (down && this.mode !== 'on' ? dt / 0.6 : -dt / 0.5)));
+
+    if (this.mode === 'ride') {
+      flight.update(dt, c);
+      this.feet.copy(flight.pos);
+      if ((this.lookAt -= dt) < 0) {
+        this.lookAt = 0.25;
+        this.landing = flight.rise < 1 ? null : this.ahead();
+      }
+      return;
+    }
+    if (this.mode === 'land') {
+      this.tmp.copy(this.spot).y += STAND;
+      const target = this.tmp.clone();
+      // nach langer Suche sicher aufsetzen, auch wenn der Anflug nicht sauber endet
+      if (this.steer(dt, target, 60, true) || this.time > 14) {
+        this.spot.copy(target);
+        this.touchDown();
+        this.dismount();
+      }
+      this.feet.copy(flight.pos);
+      return;
+    }
+    if (this.mode === 'off') {
+      flight.pitch *= 1 - Math.min(1, dt * 6);
+      const t = Math.max(0, Math.min(1, (this.time - 0.45) / 0.55));
+      this.feet.lerpVectors(this.from, this.to, t).y += Math.sin(t * Math.PI) * 0.7;
+      if (t === 1) {
+        this.mode = 'foot';
+        this.time = 0;
+      }
+      return;
+    }
+    if (this.mode === 'on') {
+      const t = Math.min(1, this.time / 0.55);
+      this.seat(this.to);
+      this.feet.lerpVectors(this.from, this.to, t).y += Math.sin(t * Math.PI) * 0.8;
+      const off = Math.atan2(Math.sin(flight.yaw - walker.yaw), Math.cos(flight.yaw - walker.yaw));
+      walker.yaw += off * Math.min(1, dt * 9);
+      const turn = Math.atan2(Math.sin(this.launch - flight.yaw), Math.cos(this.launch - flight.yaw));
+      flight.yaw += Math.max(-3 * dt, Math.min(3 * dt, turn));
+      if (t === 1 && Math.abs(turn) < 0.02) {
+        this.mode = 'ride';
+        this.landing = null;
+        flight.speed = 14;
+        flight.pitch = 0.35;
+        flight.rise = 0;
+        flight.flapping = 1;
+        flight.diving = flight.bank = 0;
+      }
+      return;
+    }
+
+    // ---------- zu Fuss
+    walker.look(...drag);
+    walker.update(dt, { walk: c.walk, run: c.dive });
+    this.feet.copy(walker.pos);
+    const away = Math.hypot(flight.pos.x - this.feet.x, flight.pos.z - this.feet.z);
+    if (this.bird === 'rest') {
+      flight.flapping = 0;
+      if (this.time > 2.2) this.bird = 'circle';
+    } else if (this.bird === 'wait') {
+      flight.pitch *= 1 - Math.min(1, dt * 6);
+      if (away > this.leash) this.bird = 'circle';
+    } else if (this.bird === 'come') {
+      const target = this.tmp.copy(this.spot).setY(this.spot.y + STAND).clone();
+      if (this.steer(dt, target, 45, true) || this.time > 20) {
+        this.spot.copy(target);
+        this.touchDown();
+        this.bird = 'wait';
+      }
+    } else {
+      this.angle += dt * 0.42;
+      const x = this.feet.x + Math.cos(this.angle) * 46, z = this.feet.z + Math.sin(this.angle) * 46;
+      this.steer(dt, new THREE.Vector3(x, Math.max(this.feet.y + 34, this.world.height(x, z) + 24), z), 24, false);
+    }
+  }
+}

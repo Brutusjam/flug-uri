@@ -43,6 +43,11 @@ export const shared = {
   uCam: { value: new THREE.Vector3() },
   uT: { value: 0 },
   uNoise: { value: noiseTexture() as THREE.Texture },
+  /** Weiche Schatten unter Figur und Adler: x, z, Radius, Stärke */
+  uBlob: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+  /** Nahkarte der Wege: Mitte x, z, halbe Breite, 1 = aktiv */
+  uDetail: { value: new THREE.Vector4(0, 0, 1, 0) },
+  tDetail: { value: null as THREE.Texture | null },
 };
 
 export const common = /* glsl */ `
@@ -82,5 +87,20 @@ float cloudShadow(vec2 p) { return mix(.52, 1., smoothstep(.40, .50, 1. - fbmB((
 vec3 finish(vec3 c) {
   c = clamp(c, 0., 1.);
   return mix(c, c * c * (3. - 2. * c), .10);
+}
+// Wiesenfarbe, gemeinsam für Boden und Grashalme
+vec3 meadow(vec2 q, float y, float up) {
+  float big = fbm(q * .0011), mid = fbm(q * .006 + 7.);
+  vec3 g = mix(vec3(.45, .63, .29), vec3(.66, .73, .35), smoothstep(.38, .62, big * .6 + mid * .4));
+  g = mix(g, vec3(.35, .55, .30), smoothstep(.55, .7, mid) * .5);
+  // Felder im Talboden
+  float plain = smoothstep(.985, .998, up) * (1. - smoothstep(650., 900., y));
+  vec2 r = mat2(.94, .34, -.34, .94) * q;
+  vec2 cell = floor(r / vec2(95., 190.) + vec2(0., .5 * mod(floor(r.x / 95.), 2.)));
+  float cr = ns(cell * 7.31 + .5);
+  vec3 field = mix(vec3(.47, .66, .31), vec3(.79, .78, .43), clamp(step(.62, cr) * .7 + cr * .25, 0., 1.));
+  g = mix(g, field, plain * .75);
+  // Alpweiden
+  return mix(g, vec3(.66, .68, .33), smoothstep(1500., 2100., y + big * 500. - 250.));
 }
 `;
