@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TriangleSoup, type V3 } from './mesh';
 import { Sculpt, curve, gauss, mixTo, smooth, type P3 } from './sculpt';
+import { headHair, headSkin, hairMaterial, mimic, skinMaterial } from './face';
 import { common, shared } from './shaders';
 
 export interface Look {
@@ -46,36 +47,6 @@ export const HIKERS: Look[] = [
   { skin: [0.8, 0.58, 0.44], hair: [0.3, 0.27, 0.25], hairLight: [0.5, 0.47, 0.44], jacket: [0.93, 0.7, 0.15], yoke: [0.35, 0.38, 0.4], zip: [0.25, 0.28, 0.3], shirt: [0.4, 0.52, 0.42],
     trim: [0.93, 0.9, 0.8], trousers: [0.42, 0.36, 0.28], boots: [0.27, 0.2, 0.16], laces: [0.7, 0.55, 0.38], eyes: [0.3, 0.22, 0.14], adult: true, cargo: true, pack: { cloth: [0.55, 0.24, 0.16], pull: [0.9, 0.85, 0.7], size: 1.15 } },
 ];
-
-/** Kopfform: Einheitskugel zu Gesicht mit Kinn, Wangen, Nase und Augenhöhlen */
-function skull(adult: boolean) {
-  const long = adult ? 1.07 : 1;
-  const at = (x: number, y: number, z: number): P3 => {
-    const low = smooth(-y, 0.05, 1), front = smooth(-z, 0, 0.7);
-    const w = 1 - low * (adult ? 0.26 : 0.31) * (0.55 + 0.45 * front) + 0.05 * gauss(y + 0.28, 0.25) * front;
-    let d = z * 0.113;
-    d -= front * (0.017 * gauss(x, 0.1) * gauss(y + 0.17, 0.1) + 0.007 * gauss(x, 0.09) * gauss(y + 0.02, 0.2));
-    d += front * 0.0055 * (gauss(x - 0.38, 0.2) + gauss(x + 0.38, 0.2)) * gauss(y + 0.02, 0.17);
-    d -= front * (0.004 * gauss(x, 0.22) * gauss(y + 0.52, 0.12) + 0.011 * gauss(x, 0.28) * gauss(y + 0.84, 0.2));
-    d *= 1 - low * 0.12 * (1 - front);
-    return [x * 0.11 * w, 0.115 + y * 0.125 * (y < 0 ? long : 1), d];
-  };
-  /** Punkt auf dem Gesicht mit gegebenem x und y */
-  const face = (x: number, y: number, lift: number): P3 => {
-    let sx = x / 0.11, sy = (y - 0.115) / 0.125, p: P3 = [0, 0, 0];
-    for (let i = 0; i < 9; i++) {
-      p = at(sx, sy, -Math.sqrt(Math.max(0, 1 - sx * sx - sy * sy)));
-      sx += (x - p[0]) / 0.11; sy += (y - p[1]) / 0.125;
-    }
-    return [x, y, p[2] - lift];
-  };
-  /** Richtung: a rund um den Kopf (0 vorne, positiv zur Seite +x), b vom Scheitel nach unten */
-  const dir = (a: number, b: number, lift: number): P3 => {
-    const u: P3 = [Math.sin(b) * Math.sin(a), Math.cos(b), -Math.sin(b) * Math.cos(a)], p = at(...u);
-    return [p[0] + u[0] * lift, p[1] + u[1] * lift, p[2] + u[2] * lift];
-  };
-  return { at, face, dir };
-}
 
 export const figureMaterial = () =>
   new THREE.ShaderMaterial({
@@ -133,7 +104,6 @@ export interface Pose {
 /** Bewegliche Figur, 1.50 m gross. Ursprung zwischen den Füssen, Blick nach -z. */
 export class Figure extends THREE.Group {
   private readonly mat = figureMaterial();
-  private readonly decal = figureMaterial();
   private readonly hips = new THREE.Group();
   private readonly torso = new THREE.Group();
   private readonly head = new THREE.Group();
@@ -144,10 +114,9 @@ export class Figure extends THREE.Group {
   private readonly pack = new THREE.Group();
   /** Strähnen am Kopf, schwingen leicht nach */
   private readonly locks = new THREE.Group();
-  private eyes!: THREE.Mesh;
-  private brows!: THREE.Mesh;
-  private lips!: THREE.Mesh;
-  private laugh!: THREE.Mesh;
+  private readonly face = mimic();
+  private readonly wind = { value: new THREE.Vector2() };
+  private readonly gaze = { x: 0, y: 0, next: 1 };
   private blink = 2;
   /** Schrittfolge, eine Einheit sind zwei Schritte */
   private phase = 0;
@@ -176,13 +145,10 @@ export class Figure extends THREE.Group {
   constructor(look: Look) {
     super();
     this.packed = !!look.pack;
-    const { skin: SKIN, hair: HAIR, hairLight: LIGHT, jacket: JACKET, yoke: YOKE, zip: ZIP, shirt: SHIRT, trousers: TROUSERS, boots: BOOTS } = look;
+    const { skin: SKIN, jacket: JACKET, yoke: YOKE, zip: ZIP, shirt: SHIRT, trousers: TROUSERS, boots: BOOTS } = look;
     const dark = (c: V3, k = 0.72): V3 => [c[0] * k, c[1] * k, c[2] * k];
-    this.decal.uniforms = this.mat.uniforms;
-    Object.assign(this.decal, { depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
-    const mesh = (s: TriangleSoup, parent: THREE.Object3D, painted = false) => {
-      const m = new THREE.Mesh(s.geometry(), painted ? this.decal : this.mat);
-      m.renderOrder = painted ? 1 : 0;
+    const mesh = (s: TriangleSoup, parent: THREE.Object3D) => {
+      const m = new THREE.Mesh(s.geometry(), this.mat);
       m.frustumCulled = false;
       parent.add(m);
       return m;
@@ -251,185 +217,49 @@ export class Figure extends THREE.Group {
     }
     mesh(t, this.torso);
 
-    // Kopf
+    // Kopf mit gemaltem Gesicht und Haar
     this.head.position.y = 0.452;
-    this.head.scale.setScalar(look.adult ? 0.92 : 1.1);
+    this.head.scale.setScalar(look.adult ? 0.96 : 1.16);
     this.torso.add(this.head);
-    const { at, face, dir } = skull(!!look.adult);
-    const h = new Sculpt();
-    const BLUSH: V3 = [Math.min(1, SKIN[0] * 1.02), SKIN[1] * 0.74, SKIN[2] * 0.72];
-    const ball = (u: number, v: number): P3 => {
-      const a = u * Math.PI * 2, b = v * Math.PI;
-      return [Math.sin(b) * Math.sin(a), Math.cos(b), -Math.sin(b) * Math.cos(a)];
+    const put = (g: Sculpt, m: THREE.Material, parent: THREE.Object3D) => {
+      const o = new THREE.Mesh(g.geometry(), m);
+      o.frustumCulled = false;
+      parent.add(o);
+      return o;
     };
-    h.face((u, v) => at(...ball(u, v)), () => [0, 0.115, 0], 64, 48, (u, v) => {
-      const [x, y, z] = ball(u, v);
-      if (z > 0) return SKIN;
-      const red = 0.62 * (gauss(x - 0.56, 0.2) + gauss(x + 0.56, 0.2)) * gauss(y + 0.33, 0.17) + 0.3 * gauss(x, 0.09) * gauss(y + 0.2, 0.09);
-      return mixTo(SKIN, BLUSH, Math.min(1, red) * (look.adult ? 0.55 : 1));
-    });
-    for (const k of both) {
-      h.pebble([0.107 * k, 0.1, 0.012], [0.014, 0.029, 0.02], SKIN, 1, 12);
-      h.pebble([0.115 * k, 0.1, 0.006], [0.0065, 0.018, 0.011], mixTo(SKIN, BLUSH, 0.6), 1, 10);
-    }
-
-    const eyes = new Sculpt(), marks = new Sculpt(), brows = new Sculpt(), lips = new Sculpt(), laugh = new Sculpt();
-    const EY = look.adult ? 0.113 : 0.107;
-    /** Aufgemalter Streifen zwischen zwei Kurven, folgt der Gesichtsform */
-    const paint = (s: Sculpt, x0: number, x1: number, low: (q: number) => number, high: (q: number) => number, lift: number, tint: (x: number, y: number) => V3, n = 18, m = 1) =>
-      s.face((u, v) => { const x = x0 + (x1 - x0) * u; const y = low(u) + (high(u) - low(u)) * v; if (s !== eyes) return face(x, y, lift); const p = face(x, y + EY, lift); return [p[0], y, p[2]]; }, () => [0, s === eyes ? 0 : 0.11, 0.05], n, m, (u, v) => tint(x0 + (x1 - x0) * u, low(u) + (high(u) - low(u)) * v));
-
-    const LASH: V3 = mixTo(HAIR, [0.07, 0.04, 0.04], look.long || look.adult ? 0.75 : 0.6);
-    const size = look.adult ? 0.88 : look.long ? 1.1 : 1.2, EX = look.adult ? 0.0425 : 0.0455;
-    for (const k of both) {
-      const W = 0.0195 * size, H = 0.0158 * size;
-      const top = (e: number) => H * Math.max(0, 1 - Math.abs(e * 0.98) ** 2.6) ** 0.62 + 0.002 * e;
-      const low = (e: number) => -H * 0.82 * Math.max(0, 1 - Math.abs(e * 0.98) ** 2.4) ** 0.72 + 0.002 * e;
-      const e = (q: number) => q * 2 - 1;
-      const X = (v: number) => (EX + v) * k;
-      paint(eyes, X(-W), X(W), (q) => low(e(q)), (q) => top(e(q)), 0.0012, (_, y) => mixTo([0.99, 0.98, 0.95], [0.72, 0.7, 0.76], smooth(y, H * 0.25, H)), 20, 4);
-      const disc = (cx: number, cy: number, rx: number, ry: number, lift: number, tint: (x: number, y: number) => V3) => {
-        const half = (q: number) => ry * Math.sqrt(Math.max(0, 1 - e(q) ** 2));
-        const lim = (q: number) => (cx + rx * e(q)) / W;
-        paint(eyes, X(cx - rx), X(cx + rx), (q) => Math.max(cy - half(q), low(lim(q))), (q) => Math.max(Math.max(cy - half(q), low(lim(q))), Math.min(cy + half(q), top(lim(q)))), lift, tint, 20, 6);
-      };
-      const R = 0.0118 * size, RY = 0.0146 * size, IX = -0.0012 * size;
-      const EYE = look.eyes, glow = mixTo(EYE, [1, 0.8, 0.5], 0.35);
-      disc(IX, 0, R, RY, 0.0028, () => dark(EYE, 0.38));
-      disc(IX, 0, R * 0.85, RY * 0.87, 0.0042, (_, y) => mixTo(glow, dark(EYE, 0.6), smooth(y, -RY * 0.8, RY * 0.5)));
-      disc(IX, 0.0005, R * 0.42, RY * 0.48, 0.0056, () => [0.05, 0.03, 0.04]);
-      // Glanzlicht in beiden Augen auf derselben Seite
-      disc(IX - 0.0038 * size * k, 0.0052 * size, 0.0032 * size, 0.0038 * size, 0.0072, () => [1, 1, 1]);
-      disc(IX + 0.0042 * size * k, -0.0062 * size, 0.0017 * size, 0.0019 * size, 0.0072, () => [0.95, 0.93, 0.9]);
-      const thick = (look.long ? 0.0044 : look.adult ? 0.0026 : 0.0032);
-      const wing = look.long ? 1.2 : 1.05;
-      const over = (q: number) => { const v = -1 + q * (1 + wing); return v > 1 ? top(1) + (v - 1) * 0.012 : top(v); };
-      paint(eyes, X(-W), X(W * wing), (q) => over(q) - 0.0012, (q) => over(q) + thick * smooth(q, -0.15, 0.6) * (1 - smooth(q, 0.86, 1) * 0.95), 0.0086, () => LASH, 28);
-      paint(marks, X(-W * 0.75), X(W * 0.98), (q) => EY + top(e(q) * 0.9) + thick + 0.0022, (q) => EY + top(e(q) * 0.9) + thick + 0.0022 + 0.0011 * Math.sin(q * Math.PI), 0.0018, () => dark(SKIN, 0.72));
-      paint(eyes, X(-W * 0.2), X(W * 0.95), (q) => low(-0.2 + q * 1.15) - 0.0012 * Math.sin(q * Math.PI), (q) => low(-0.2 + q * 1.15), 0.0026, () => mixTo(SKIN, LASH, 0.65));
-      const by = EY + (look.adult ? 0.0275 : 0.0345), thin = look.adult ? 0.0062 : look.long ? 0.0046 : 0.0068;
-      const arch = (q: number) => by + 0.0062 * Math.sin(q * 2.3) - 0.003 * q;
-      paint(brows, X(-0.02), X(0.023), (q) => arch(q), (q) => arch(q) + thin * Math.min(1, q * 7 + 0.45) * (1 - q) ** 0.6, 0.0024, () => mixTo(HAIR, LASH, 0.35), 20);
-    }
-    // Lidschlag: Augen als eigenes Netz, um die Augenhöhe gestaucht
-    this.eyes = mesh(eyes, this.head, true);
-    this.eyes.position.y = EY;
-    const mouth = 0.047 - (look.adult ? 0.004 : 0), wide = look.adult ? 0.021 : look.curly ? 0.026 : 0.0185;
-    const smile = (q: number) => mouth + (look.curly ? 0.0085 : 0.0052) * (2 * q - 1) ** 2;
-    paint(lips, -wide, wide, (q) => smile(q) - 0.0021 * Math.sin(q * Math.PI) ** 0.6, (q) => smile(q) + 0.0006, 0.002, () => [0.5, 0.2, 0.19], 22);
-    paint(lips, -wide * 0.55, wide * 0.55, (q) => mouth - 0.0036 - 0.0036 * Math.sin(q * Math.PI), () => mouth - 0.0034, 0.0015, () => mixTo(SKIN, [0.86, 0.4, 0.36], 0.55), 14);
-    // Lachender Mund mit Zähnen und Zunge
-    const W2 = wide * 1.12, top2 = (q: number) => mouth + 0.0035 + 0.0085 * (2 * q - 1) ** 2, low2 = (q: number) => top2(q) - 0.0175 * Math.max(0, 1 - (2 * q - 1) ** 2) ** 0.62;
-    paint(laugh, -W2, W2, (q) => low2(q) - 0.0012, (q) => top2(q) + 0.0012, 0.002, () => [0.45, 0.17, 0.16], 26);
-    paint(laugh, -W2 * 0.95, W2 * 0.95, (q) => low2(q), (q) => top2(q), 0.0032, () => [0.33, 0.08, 0.1], 26, 3);
-    paint(laugh, -W2 * 0.55, W2 * 0.55, (q) => low2(0.225 + q * 0.55), (q) => Math.max(low2(0.225 + q * 0.55), mouth - 0.0085 + 0.002 * Math.sin(q * Math.PI)), 0.0044, () => [0.86, 0.42, 0.4], 18);
-    paint(laugh, -W2 * 0.82, W2 * 0.82, (q) => Math.max(low2(0.09 + q * 0.82), top2(0.09 + q * 0.82) - 0.0048), (q) => top2(0.09 + q * 0.82), 0.0046, () => [0.99, 0.97, 0.93], 22);
-    this.brows = mesh(brows, this.head, true);
-    this.lips = mesh(lips, this.head, true);
-    this.laugh = mesh(laugh, this.head, true);
-    this.laugh.visible = false;
-    if (look.long) for (const [x, y] of [[0.03, 0.079], [0.041, 0.083], [0.05, 0.077], [0.037, 0.073], [0.022, 0.083]]) for (const k of both)
-      paint(marks, (x - 0.0013) * k, (x + 0.0013) * k, (q) => y - 0.0013 * Math.sin(q * Math.PI), (q) => y + 0.0013 * Math.sin(q * Math.PI), 0.0014, () => mixTo(SKIN, [0.6, 0.3, 0.18], 0.45), 6);
-
-    // Haarkappe mit Strähnenrelief, darüber einzelne Strähnen
-    const edge = (a: number) => { const c = Math.cos(a); return (look.adult ? 0.86 : look.long ? 0.6 + 0.3 * smooth(Math.abs(a > Math.PI ? a - 2 * Math.PI + 0.2 : a + 0.2), 0, 1) : look.curly ? 0.8 : 1.02) + 0.72 * smooth(-c, -0.55, 0.1) + (look.adult ? 0.45 : 0.75) * smooth(-c, 0, 0.9); };
-    const groove = (a: number, b: number) => Math.sin(a * 13 + Math.sin(b * 3) * 1.4) * 0.6 + Math.sin(a * 29 + b * 2) * 0.4;
-    h.face((u, v) => {
-      const a = u * Math.PI * 2, b = v * edge(a);
-      return dir(a, b, 0.0045 + 0.0165 * Math.sqrt(Math.max(0, 1 - v ** 5)) + 0.0022 * groove(a, b) * smooth(b, 0.1, 0.6));
-    }, () => [0, 0.115, 0], 72, 16, (u, v) => mixTo(HAIR, LIGHT, 0.5 + 0.5 * groove(u * Math.PI * 2, v * edge(u * Math.PI * 2))));
-    const m = new Sculpt();
-    /** Strähne auf dem Kopf von Richtung (a, b) nach (a, b), Spitze leicht abgehoben */
-    const lock = (a0: number, b0: number, a1: number, b1: number, w: number, lift = 0.02, tip = 0.012, tint: V3 = HAIR) => {
-      const pts = [0, 0.33, 0.66, 1].map((q) => dir(a0 + (a1 - a0) * q ** 1.4, b0 + (b1 - b0) * q, lift + (tip - lift) * q ** 2 + 0.006 * Math.sin(q * Math.PI)));
-      m.strand(pts, (q) => w * Math.min(1, 0.35 + q * 2.6) * Math.max(0, 1 - q ** 2.6) ** 0.8, (q) => 0.0085 * Math.max(0, 1 - q ** 3), (u, v) => mixTo(tint, LIGHT, 0.75 * v * (0.5 + 0.5 * Math.cos(u * Math.PI * 4))), [0, 0.115, 0], 14, 10);
-    };
-    if (look.long) {
-      // Seitenscheitel: lange, wellige Strähnen fallen neben dem Gesicht auf die Schultern
-      const wave = (k: number, a0: number, a1: number, end: P3, w: number, tone: number, ph: number) => {
-        const pts: P3[] = [dir(-0.2 + a0, 0.22, 0.018), dir(-0.2 + a0 + (a1 * k - a0 + 0.2) * 0.55, 0.62, 0.03), dir(a1 * k, 1.12, 0.03), dir(a1 * k * 1.06, 1.62, 0.028)];
-        const [x, , z] = pts[3];
-        for (let i = 1; i <= 5; i++) {
-          const q = i / 5, bend = Math.sin(q * 8 + ph) * 0.017 * (0.35 + q);
-          pts.push([x + (end[0] * k - x) * q + bend * k, 0.1 + (end[1] - 0.1) * q, z + (end[2] - z) * q + Math.cos(q * 8 + ph) * 0.011]);
-        }
-        const base = mixTo(HAIR, LIGHT, tone);
-        m.strand(pts, (q) => w * Math.min(1, 0.3 + q * 3) * Math.max(0, 1 - q ** 5) ** 0.7, (q) => 0.0125 * Math.max(0, 1 - q ** 5), (u, v) => mixTo(base, LIGHT, (0.25 + 0.75 * v) * smooth(Math.cos(u * 12.566), 0, 1) * 0.75), [0, 0.06, 0.02], 28, 10);
-      };
-      for (const k of both) {
-        wave(k, 0.02, 1.62, [0.135, -0.11, 0.05], 0.03, 0.05, 1);
-        wave(k, 0.02, 1.32, [0.14, -0.13, 0.005], 0.03, 0.3, 2.2);
-        wave(k, 0, 1.06, [0.125, -0.15, -0.045], 0.027, 0, 0);
-        wave(k, 0.01, 0.88, [0.103, -0.135, -0.088], 0.021, 0.42, 3);
-        wave(k, 0, 0.8, [0.128, -0.085, -0.075], 0.012, 0.15, 4.4);
-      }
-    } else if (look.adult) {
-      for (let i = 0; i < 9; i++) lock(-0.7 + i * 0.06, 0.35, -0.7 + i * 0.21, 0.98 + 0.12 * Math.sin(i * 1.1) + i * 0.02, 0.026, 0.024, 0.016);
-      for (const k of both) lock(1.2 * k, 0.9, 1.35 * k, 1.75, 0.016, 0.014, 0.006);
-      for (let i = 0; i < 9; i++) lock(2 + i * 0.285, 0.9, 2 + i * 0.285, 2.05, 0.026, 0.018, 0.008, i % 2 ? LIGHT : HAIR);
-    } else if (look.curly) {
-      // Wuschelkopf: lange, spitze Büschel aus dem Wirbel, die Spitzen stehen ab
-      let n = 0;
-      const tuft = (a: number, b: number, turn: number, long: number, w: number, up: number, flick: number, tone: number) => {
-        const f = 1 / Math.max(0.45, Math.sin(b + long * 0.5));
-        const pts = [0, 0.2, 0.4, 0.6, 0.8, 1].map((q) => dir(a + f * (turn * q ** 1.4 + 0.13 * Math.sign(turn) * Math.sin(q * 5.2)), b + long * (q - (0.05 + 4 * flick) * q ** 3.5), 0.012 + up * Math.sin(Math.min(1, q * 1.7) * Math.PI * 0.5) + flick * 1.25 * q ** 2.5));
-        const base = mixTo(HAIR, LIGHT, tone);
-        m.strand(pts, (q) => w * 1.12 * Math.min(1, 0.45 + q * 2.2) * Math.max(0, 1 - q ** 1.6), (q) => 0.014 * Math.max(0, 1 - q ** 2), (u, v) => mixTo(base, LIGHT, smooth(Math.cos(u * 12.566), 0.1, 1) * (0.3 + 0.7 * v)), [0, 0.115, 0], 15, 9);
-      };
-      for (let row = 5; row >= 0; row--) {
-        const b = 0.1 + row * 0.25, count = Math.round(5 + 13 * Math.sin(Math.min(b, 1.5)));
-        for (let i = 0; i < count; i++) {
-          const a = ((i + (row % 2) * 0.5) / count) * Math.PI * 2, r1 = Math.sin(++n * 12.9) * 0.5 + 0.5, r2 = Math.sin(n * 78.2) * 0.5 + 0.5, r3 = Math.sin(n * 37.7) * 0.5 + 0.5;
-          const long = 0.5 + 0.25 * r2;
-          if (b + long * 0.8 > edge(a) + 0.12) continue;
-          tuft(a, b, (r1 > 0.45 ? 1 : -1) * (0.18 + 0.4 * r2), long * 1.08, 0.026 + 0.008 * r3, 0.026 + 0.03 * r2 * smooth(4.5 - row, 0, 3), (0.012 + 0.028 * r3) * (row > 2 ? 0.7 : 1), r1 * 0.45);
-        }
-      }
-      // Stirnfransen, Schläfen und Nacken
-      for (const [a, b, turn, long, w, flick] of [
-        [-0.5, 0.42, -0.12, 0.86, 0.03, 0.008], [-0.3, 0.36, 0.28, 0.9, 0.031, 0.01], [0, 0.36, 0.42, 0.84, 0.032, 0.012], [0.28, 0.38, 0.45, 0.92, 0.031, 0.01], [0.6, 0.45, 0.32, 0.9, 0.029, 0.014], [-0.75, 0.5, -0.3, 0.9, 0.029, 0.012],
-        [-0.12, 0.5, -0.3, 0.68, 0.02, 0.006], [0.5, 0.6, -0.2, 0.62, 0.02, 0.006], [0.95, 0.65, 0.2, 0.95, 0.026, 0.012], [-1, 0.65, -0.2, 0.95, 0.026, 0.012], [1.3, 0.8, 0.15, 0.82, 0.024, 0.02], [-1.3, 0.8, -0.15, 0.82, 0.024, 0.02],
-      ]) tuft(a, b, turn, long, w, 0.026, flick, 0.2 + 0.25 * Math.sin(a * 9));
-      for (let i = 0; i < 11; i++) tuft(1.75 + i * 0.278, 1.25 + 0.12 * (i % 2), i % 3 ? 0.16 : -0.2, 0.68, 0.027, 0.022, 0.024 + 0.012 * (i % 2), (i % 3) * 0.18);
-    } else {
-      // zerzaust und kurz
-      for (const [a0, a1, b1, w] of [[-0.3, -0.12, 1.2, 0.021], [0.1, 0.22, 1.27, 0.022], [0.3, 0.55, 1.22, 0.023], [-0.4, -0.46, 1.28, 0.022], [-0.6, -0.8, 1.25, 0.022], [0.6, 0.88, 1.32, 0.021], [0.9, 1.2, 1.6, 0.021], [-0.9, -1.15, 1.6, 0.021]]) lock(a0, 0.45, a1, b1, w, 0.022, 0.018);
-      for (let i = 0; i < 12; i++) lock(1.45 + i * 0.31, 0.85 + (i % 3) * 0.2, 1.55 + i * 0.31, 1.85 + (i % 2) * 0.28, 0.027, 0.02, 0.022, i % 2 ? LIGHT : HAIR);
-      for (let i = 0; i < 7; i++) lock(i * 0.9, 0.05, i * 0.9 + 0.5, 0.75, 0.024, 0.02, 0.036, i % 2 ? LIGHT : HAIR);
-    }
+    const light = this.mat.uniforms.uLight, hairPaint = hairMaterial(look, light), { cap, locks } = headHair(look);
+    put(headSkin(look), skinMaterial(look, light, this.face), this.head);
+    put(cap, hairPaint, this.head);
     this.locks.position.y = 0.115;
     this.head.add(this.locks);
-    mesh(m, this.locks).position.y = -0.115;
-    mesh(h, this.head);
-    mesh(marks, this.head, true);
+    put(locks, look.long ? hairMaterial(look, light, this.wind) : hairPaint, this.locks).position.y = -0.115;
 
     // Langes Haar: Glieder mit durchgehendem Strähnenrelief, schwingen nach
     let parent: THREE.Object3D = this.head;
-    const LINKS = 2, LEN = 0.12, WIDE = [[0.09, 0.066], [0.128, 0.086], [0.144, 0.092], [0.15, 0.084]];
+    const LINKS = 2, LEN = 0.12, WIDE = [[0.082, 0.062], [0.108, 0.078], [0.124, 0.082], [0.13, 0.076]];
     for (let i = 0; i < (look.long ? LINKS : 0); i++) {
       const g = new THREE.Group();
-      g.position.set(0, i ? -LEN : 0.095, i ? 0 : 0.052);
+      g.position.set(0, i ? -LEN : 0.1, i ? 0 : 0.05);
       parent.add(g);
       const last = i === LINKS - 1, ext = 1.12;
-      const relief = (a: number, d: number) => 0.05 * Math.sin(a * 8 + Math.sin(d * 3.4) * 1.1) + 0.03 * Math.sin(a * 15 - Math.sin(d * 2.7 + 1) * 1.4);
+      const relief = (a: number, d: number) => 0.045 * Math.sin(a * 11 + Math.sin(d * 3.4) * 1.1) + 0.03 * Math.sin(a * 23 - Math.sin(d * 2.7 + 1) * 1.4);
       const s = new Sculpt().face(
         (u, v) => {
           const a = u * Math.PI * 2, q = v * ext, d = i + q;
           const [w, z] = curve(WIDE, Math.min(1, d / LINKS));
-          const tip = last ? 1 - smooth(v, 0.8, 1) * 0.5 : 1;
-          const r = (1 + relief(a, d)) * tip * 1;
+          const r = (1 + relief(a, d)) * (last ? 1 - smooth(v, 0.8, 1) * 0.5 : 1);
           return [Math.sin(a) * w * r, -LEN * q * (last ? 1 + 0.12 * Math.sin(a * 9) * v : 1), Math.cos(a) * z * r];
         },
-        (_, v) => [0, -LEN * v * ext, 0], 64, 11,
-        (u, v) => mixTo(HAIR, LIGHT, 0.5 + 6 * relief(u * Math.PI * 2, i + v * ext) + (i + v) * 0.06),
+        (_, v) => [0, -LEN * v * ext, 0], 88, 11,
+        (u, v) => [0.2, u * 26 + 2, i + v],
       );
       // Strähnen über beide Glieder verteilt, unten in freie Spitzen auslaufend
-      if (last) for (let n = 0; n < 11; n++) {
-        const a = -1.45 + n * 0.29, len = 0.15 + 0.03 * Math.sin(n * 4.1), w = 0.026, base = mixTo(HAIR, LIGHT, 0.35 * (n % 3) / 2);
-        const pts = [0, 0.25, 0.5, 0.75, 1].map((q) => { const c = a + 0.1 * Math.sin(q * 6 + n * 1.7), out = 1.02 + 0.1 * q * q; return [Math.sin(c) * 0.146 * out, 0.015 - len * q, Math.cos(c) * 0.092 * out] as P3; });
-        s.strand(pts, (q) => w * Math.min(1, 0.3 + q * 2.5) * Math.max(0, 1 - q ** 3) ** 0.8, (q) => 0.012 * Math.min(1, q * 4) * Math.max(0, 1 - q ** 3), (u, v) => mixTo(base, LIGHT, smooth(Math.cos(u * 12.566), 0, 1) * (0.2 + 0.6 * v)), [0, -0.05, 0], 12, 9);
+      if (last) for (let n = 0; n < 26; n++) {
+        const r1 = Math.abs(Math.sin(n * 12.9)), r2 = Math.abs(Math.sin(n * 37.7 + 1)), a = -1.6 + n * 0.128, len = 0.13 + 0.055 * r1;
+        const pts = [0, 0.2, 0.4, 0.6, 0.8, 1].map((q) => { const c = a + 0.07 * Math.sin(q * 7 + n * 1.7), out = 0.72 + 0.28 * Math.min(1, q * 2.5) + 0.05 * r2 + 0.1 * q * q; return [Math.sin(c) * 0.138 * out, 0.055 - (len + 0.04) * q, Math.cos(c) * 0.088 * out] as P3; });
+        s.strand(pts, (q) => (0.012 + 0.007 * r2) * Math.min(1, 0.3 + q * 2.5) * Math.max(0, 1 - q ** 3) ** 0.8, (q) => 0.0075 * Math.min(1, q * 4) * Math.max(0, 1 - q ** 3), (u, v) => [0.15 + 0.5 * r1, Math.cos(u * Math.PI * 2), 1 + v], [0, -0.05, 0], 16, 8);
       }
-      mesh(s, g);
+      put(s, hairPaint, g);
       this.hair.push(g);
       parent = g;
     }
@@ -616,7 +446,7 @@ export class Figure extends THREE.Group {
       const x = mix(0.03 + W * k * 0.05 + (s * mix(0.36, 0.62, run) - run * 0.12) * go, 0.5, A);
       const calm = Math.sin(this.clock * 1.1 + i * 2) * 0.02;
       upper.rotation.set(
-        mix(x + calm, 0.95 + p.wind * 0.2, R),
+        mix(x + calm, 0.8 + p.wind * 0.2, R),
         mix(0.22 * k, 0, R),
         mix((0.17 + run * 0.1 + A * 0.75 - W * k * 0.04) * k - this.torso.rotation.z * 0.6, 0.12 * k, R),
       );
@@ -643,6 +473,7 @@ export class Figure extends THREE.Group {
     this.pack.rotation.set(clamp(jolt * 0.075, -0.05, 0.16), 0, -load * 0.035 - bank * 0.2);
     const flutter = this.blow * (0.03 * Math.sin(this.clock * 11) + 0.02 * Math.sin(this.clock * 17.3));
     this.locks.rotation.set(clamp(jolt * 0.03, -0.05, 0.05) + flutter, 0, load * 0.02 + flutter * 0.6);
+    this.wind.value.set(clamp((this.blow - 0.12) * 1.25, 0, 1), this.clock);
     this.hair.forEach((g, i) => {
       const sway = Math.sin(this.clock * (1.8 + this.blow * 7) - i * 0.9) * (0.02 + this.blow * 0.13);
       const lift = this.blow * [0.75, 0.38][i];
@@ -682,10 +513,15 @@ export class Figure extends THREE.Group {
     if ((this.blink -= dt) < 0) this.blink = Math.random() < 0.18 ? 0.3 : 2 + Math.random() * 3.6;
     const glad = Math.max(p.wave ?? 0, act.kind === 'reach' ? act.on : 0, p.airborne && !p.riding ? 0.8 : 0, smooth(this.stride, 5.5, 7.5) * 0.8, p.riding ? smooth(p.wind, 0.78, 0.95) : 0);
     this.joy += (glad - this.joy) * ease(6);
-    this.eyes.scale.y = (this.blink < 0.16 ? Math.max(0.08, Math.abs(this.blink - 0.08) / 0.08) : 1) * (1 - 0.16 * this.joy);
-    this.brows.position.y = 0.0055 * this.joy + 0.004 * clamp01(l.pitch * 6) - (act.kind === 'shade' ? 0.004 * act.on : 0);
-    this.laugh.visible = this.joy > 0.5;
-    this.lips.visible = !this.laugh.visible;
+    this.face.uOpen.value = (this.blink < 0.16 ? Math.abs(this.blink - 0.08) / 0.08 : 1) * (1 - 0.14 * this.joy);
+    this.face.uJoy.value = this.joy < 0.02 ? 0 : this.joy;
+    this.face.uLift.value = 0.0045 * this.joy + 0.004 * clamp01(l.pitch * 6) - (act.kind === 'shade' ? 0.004 * act.on : 0);
+    // Die Augen gehen dem Kopf voraus und huschen zwischendurch
+    const g = this.gaze;
+    if ((g.next -= dt) < 0) { g.x = (Math.random() - 0.5) * 0.005; g.y = (Math.random() - 0.5) * 0.0024; g.next = 0.5 + Math.random() * 1.8; }
+    const clip = THREE.MathUtils.clamp, to = this.face.uGaze.value;
+    to.x += (clip(g.x - (l.toYaw - l.yaw) * 0.014, -0.006, 0.006) - to.x) * ease(24);
+    to.y += (clip(g.y + (l.toPitch - l.pitch) * 0.01, -0.003, 0.003) - to.y) * ease(24);
   }
 
   /** Beginnt eine Geste, im Spiel geschieht das von selbst */

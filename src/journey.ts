@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { STAND } from './eagle';
+import { EAGLE_SCALE, RIDER, SEAT, STAND } from './eagle';
 import type { Controls, Flight } from './flight';
 import type { Houses } from './houses';
 import type { Sound } from './sound';
@@ -13,7 +13,7 @@ const LOW = 150;
 const FLAT = 0.55;
 const EDGE = 700;
 /** So nah muss man zum Aufsteigen beim Adler sein */
-const REACH = 5.5;
+const REACH = 4.2;
 
 /**
  * Wo die Figur und der Adler gerade sind:
@@ -203,7 +203,7 @@ export class Journey {
   private call() {
     const { x, z } = this.feet;
     const walk = (px: number, pz: number) => this.walkable(px, pz);
-    const spot = this.search(x, z, 4.5, 400, FLAT, walk) ?? this.search(x, z, 4.5, 90, 1, walk);
+    const spot = this.search(x, z, 3.2, 400, FLAT, walk) ?? this.search(x, z, 3.2, 90, 1, walk);
     this.come(spot);
   }
 
@@ -212,7 +212,7 @@ export class Journey {
     const { x, z } = this.feet;
     let spot = at;
     for (let i = 0; i < 16 && !spot; i++) {
-      const px = x + Math.cos(i * 0.4) * 3.6, pz = z + Math.sin(i * 0.4) * 3.6;
+      const px = x + Math.cos(i * 0.4) * 2.8, pz = z + Math.sin(i * 0.4) * 2.8;
       if (!this.walker.water(px, pz) && this.houses.top(px, pz, 2) === -Infinity) spot = new THREE.Vector3(px, this.world.height(px, pz), pz);
     }
     if (!spot) return this.say('Der Adler findet hier keinen Landeplatz. Geh ein Stück weiter.');
@@ -229,8 +229,8 @@ export class Journey {
 
   /** Sitzplatz des stehenden Adlers auf Fusshöhe der Figur */
   private seat(out: THREE.Vector3) {
-    const { pos, yaw } = this.flight;
-    return out.set(pos.x + Math.sin(yaw) * 1.05, pos.y, pos.z - Math.cos(yaw) * 1.05);
+    const { pos, yaw } = this.flight, ahead = -SEAT.z * EAGLE_SCALE;
+    return out.set(pos.x + Math.sin(yaw) * ahead, pos.y + RIDER, pos.z - Math.cos(yaw) * ahead);
   }
 
   private dismount() {
@@ -239,7 +239,7 @@ export class Journey {
     // auf der Seite absteigen, die besser begehbar ist
     let best = Infinity;
     for (const k of [1, -1]) {
-      const x = pos.x + Math.cos(yaw) * 2.3 * k, z = pos.z + Math.sin(yaw) * 2.3 * k;
+      const x = pos.x + Math.cos(yaw) * 1.6 * k, z = pos.z + Math.sin(yaw) * 1.6 * k;
       const cost = (this.walker.standable(x, z) ? 0 : 100) + Math.abs(this.world.height(x, z) - this.spot.y);
       if (cost < best) { best = cost; this.to.set(x, this.world.height(x, z), z); }
     }
