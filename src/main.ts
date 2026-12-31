@@ -14,6 +14,7 @@ import { Labels } from './labels';
 import { Photo } from './photo';
 import { Lost } from './lost';
 import { Milk } from './milk';
+import { Summit } from './summit';
 import { Radar } from './radar';
 import { Rescue } from './rescue';
 import { Rider } from './rider';
@@ -81,7 +82,8 @@ async function start() {
   const lost = new Lost(world, journey, flight, sound, weather);
   const milk = new Milk(world, journey, flight, walker, houses, eagle, sound);
   /** Die laufende Aufgabe */
-  const quest = () => (rescue.active ? rescue : lost.active ? lost : milk.active ? milk : wild);
+  const summit = new Summit(world, journey, flight, sound);
+  const quest = () => (rescue.active ? rescue : lost.active ? lost : milk.active ? milk : summit.active ? summit : wild);
   const downfall = new Downfall(), bolt = new Bolt();
   const beacon = new Beacon();
   scene.add(downfall, bolt, beacon);
@@ -170,6 +172,13 @@ async function start() {
     if (!busy) nextToast();
   }, (x, z) => houses.top(x, z));
   showCount();
+  labels.hides = (p) => p.n === milk.secret || summit.hides(p);
+  summit.onDone = (...t) => {
+    labels.take(t[1]);
+    showCount();
+    queue.push(t);
+    if (!busy) nextToast();
+  };
 
   const chart = new Chart(world, labels, $<HTMLCanvasElement>('chart'));
   const radar = new Radar(world, chart, $<HTMLCanvasElement>('radar')), radarOn = $<HTMLInputElement>('radar-on');
@@ -340,7 +349,7 @@ async function start() {
   const put = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
   const showTask = () => {
     const now = quest(), { title } = now;
-    const left = now === wild ? null : (now as Rescue | Lost | Milk).left;
+    const left = now === wild ? null : (now as Rescue | Lost | Milk | Summit).left;
     const target: { at: THREE.Vector3; text: string; call?: boolean } | null = photo.on ? null : now.target;
     const mood = now === wild ? wild.mood : null;
     const bar = $('mood');
@@ -395,6 +404,7 @@ async function start() {
       rescue.update(dt, cam);
       lost.update(dt, cam);
       milk.update(dt, cam);
+      summit.update(dt);
       wild.update(dt);
       wild.aiming = photo.on;
       if (photo.on && journey.mode !== 'foot') photo.toggle(false);
@@ -405,7 +415,6 @@ async function start() {
     if (playing) {
       weather.listen(cam.position.y, journey.riding);
       labels.mist = weather.mist;
-      labels.secret = milk.secret;
       labels.update(dt, cam, hero, innerWidth, innerHeight, toast.classList.contains('on'), !!quest().title);
       const note = journey.note || (flight.atEdge && journey.riding ? EDGE_NOTE : '') || quest().note || wild.note;
       if (note) hint.textContent = note;
@@ -449,6 +458,7 @@ async function start() {
     wild.stop();
     lost.stop();
     milk.stop();
+    summit.stop();
     journey.reset();
     near.pins = [];
     if (task === 'rettung') journey.depart(await rescue.start(), 2300, 5500, 760, rescue.overLake);
@@ -467,6 +477,7 @@ async function start() {
       else journey.depart(at, 3000, 7500);
       journey.pad = pad;
     }
+    if (task === 'gipfel') journey.depart(summit.start(), 6000, 14000);
     follow(0, true);
     await settle(2500);
   };
@@ -475,6 +486,7 @@ async function start() {
     if (menu.running?.task === 'rettung') return rescue.title || (rescue.saved ? 'Das Kind ist in Sicherheit.' : '');
     if (menu.running?.task === 'nebel') return lost.title || (lost.state === 'gone' ? '' : 'Die Gruppe ist in Sicherheit.');
     if (menu.running?.task === 'milch') return milk.title || (milk.state === 'done' ? `Die Milch ist in ${milk.town}.` : milk.state === 'late' ? 'Die Milch ist zu warm geworden.' : '');
+    if (menu.running?.task === 'gipfel') return summit.status;
     return '';
   };
   menu.onPage = (page) => {
@@ -531,11 +543,11 @@ async function start() {
       if (journey.mode === 'foot') photo.toggle();
       else journey.say('Fotografieren kannst du zu Fuss.');
     }
-    if (e.code === 'KeyH') rescue.active ? rescue.act() : lost.active ? lost.act() : milk.active ? milk.act() : wild.offer[1] && again();
+    if (e.code === 'KeyH') rescue.active ? rescue.act() : lost.active ? lost.act() : milk.active ? milk.act() : summit.active ? summit.act() : wild.offer[1] && again();
     if (e.code === 'KeyM') journey.say(sound.toggle() ? 'Ton ein' : 'Ton aus');
     if (e.code === 'KeyR') again();
   });
-  if (import.meta.env.DEV) Object.assign(window, { uri: { dairies: () => import('./survey').then((m) => m.dairies(world, walker, journey, houses)), survey: (only?: (x: number, z: number) => boolean, share?: number) => import('./survey').then((m) => m.survey(world, walker, journey, wild, only, share)), near, terrain, radar, menu, lost, milk, beacon, chart, begin, weather, bolt, wild, photo, rescue, sound, journey, walker, houses, trees, get girl() { return rider.figure; }, grass, setLean, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
+  if (import.meta.env.DEV) Object.assign(window, { uri: { dairies: () => import('./survey').then((m) => m.dairies(world, walker, journey, houses)), survey: (only?: (x: number, z: number) => boolean, share?: number) => import('./survey').then((m) => m.survey(world, walker, journey, wild, only, share)), near, terrain, radar, menu, lost, milk, summit, beacon, chart, begin, weather, bolt, wild, photo, rescue, sound, journey, walker, houses, trees, get girl() { return rider.figure; }, grass, setLean, eagle, flight, controls, labels, renderer, world, cam, play, get ratio() { return ratio; } } });
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 

@@ -23,7 +23,7 @@ Zuerst erscheint das Startbild, mit «Bereit» geht es ins Menü. Das Bild liegt
 
 Beim Start und jederzeit mit `Esc` öffnet sich das Menü:
 
-- **Aufgaben:** «Frei erkunden», «Rettung im Urnersee», «Tierbeobachtung», «Wanderer im Nebel» oder «Milch von der Alp». Jede Aufgabe beginnt mit einer Suche.
+- **Aufgaben:** «Frei erkunden», «Rettung im Urnersee», «Tierbeobachtung», «Wanderer im Nebel», «Milch von der Alp» oder «Gipfel suchen». Jede Aufgabe beginnt mit einer Suche.
 - **Figur:** Ina oder Julian. Beide können dasselbe.
 - **Wetter:** Wetter und Tageszeit fest wählen oder von selbst wechseln lassen.
 - **Karte** (`K`): das Gebiet von oben, mit deinem Standort, den entdeckten Orten und dem Ziel der Aufgabe.
@@ -66,6 +66,8 @@ Unten links zeigt eine kleine runde Karte die Umgebung. Oben ist immer die Blick
 
 **Milch von der Alp:** Auf einer von 35 Alpen steht frische Milch bereit. Bekannt sind nur Name, Höhe und Gegend, `K` zeigt sie auf der Karte. Kuhglocken und Rauch führen dich zur Alpkäserei. Lande, nimm mit `H` die Milchkanne von der Rampe und flieg sie zur Käserei in Altdorf, Erstfeld, Andermatt oder Airolo. Die Zeit läuft erst, wenn du die Kanne hast. Reicht sie nicht, füllt man dir auf derselben Alp eine frische. Alpen, Hütten und Orte sind echt, die Käsereien darin sind für das Spiel erfunden.
 
+**Gipfel suchen:** Ein Berg stellt sich mit einem Rätsel vor. Überlege, welcher es ist, und flieg hin. Mit `H` gibt es Hinweise: zuerst Höhe und Richtung, dann ein Bild. Die Namen der Gipfel sind währenddessen verborgen, auch auf der Karte, und das Radar zeigt kein Ziel. Dörfer, Seen, Täler und Pässe bleiben angeschrieben. Fliegst du zu einem falschen Berg, erfährst du seinen Namen. Es gibt 18 Rätsel und keine Zeitgrenze.
+
 ## Wetter und Tageszeit
 
 Sonne, Regen, Gewitter, Talnebel, Schnee in der Höhe und Föhn lösen sich langsam ab. Ein Tag dauert rund 30 Minuten, mit Morgenlicht, Alpenglühen und einer kurzen, hellen Nacht. Im Menü lassen sich Wetter und Tageszeit fest wählen. Beides ändert nur Bild und Ton, der Adler fliegt immer gleich.
@@ -97,6 +99,7 @@ Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `h
 | `src/rescue.ts`, `src/sound.ts` | Challenge «Kind im Urnersee», Geräusche |
 | `src/lost.ts` | Aufgabe «Wanderer im Nebel» |
 | `src/milk.ts` | Aufgabe «Milch von der Alp» |
+| `src/summit.ts`, `src/riddles.ts` | Aufgabe «Gipfel suchen», Rätseltexte |
 | `src/dairy.ts` | Käsereien mit Leuten, Kühen, Rampe, Tafel und Rauch, dazu die Milchkanne |
 | `src/grass.ts`, `src/detail.ts` | Gras und scharfe Wege in der Nähe |
 | `src/map.ts`, `src/radar.ts` | Karte im Menü und Radar im Spiel |
