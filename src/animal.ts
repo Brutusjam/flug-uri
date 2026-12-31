@@ -212,4 +212,3 @@ export class Animal extends THREE.Group {
   }
 }
 /** Nur für die Entwicklung: die Gestalt in der gewünschten Feinheit, sobald sie fertig ist */
-export const shapeOf = (a: Animal) => { const x = a as unknown as { kind: Beast; male: boolean; level: number }; return shapes.get(breedKey(x.kind, x.male))?.level[x.level]; };
