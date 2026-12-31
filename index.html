@@ -12,6 +12,7 @@
 
     <div id="hud" hidden>
       <div class="count"><i class="mark got"></i><span id="count"></span></div>
+      <canvas id="radar" role="img" aria-label="Radar: Umgebung und Richtung zum Ziel"></canvas>
       <div class="dial">
         <span id="dir"></span>
         <span><b id="alt"></b> m ü. M.</span>
@@ -61,12 +62,14 @@
             <label><input type="radio" name="task" value="frei" checked /><img src="/src/bilder/frei.jpg" alt="" width="480" height="270" /><strong>Frei erkunden</strong><span>Flieg und wandere, wohin du willst. Entdecke Berge, Täler und Dörfer.</span></label>
             <label><input type="radio" name="task" value="rettung" /><img src="/src/bilder/rettung.jpg" alt="" width="480" height="270" /><strong>Rettung im Urnersee</strong><span>Ein Kind treibt im See. Hol es mit dem Adler und bring es zur Familie.</span></label>
             <label><input type="radio" name="task" value="tiere" /><img src="/src/bilder/tiere.jpg" alt="" width="480" height="270" /><strong>Tierbeobachtung</strong><span>Such Tiere in den Bergen, schleich dich an und fotografiere sie.</span></label>
+            <label><input type="radio" name="task" value="nebel" /><img src="/src/bilder/nebel.jpg" alt="" width="480" height="270" /><strong>Wanderer im Nebel</strong><span>Eine Gruppe hat sich verirrt. Folge ihren Rufen und Lichtzeichen und führ sie hinaus.</span></label>
           </fieldset>
           <div id="hunt" hidden>
             <h3>Welche Tiere suchst du?</h3>
             <div id="kinds" class="chips" role="group" aria-label="Tierart"></div>
             <p id="habitat"></p>
           </div>
+          <p id="fact" hidden>Das alpine Notsignal: sechs Zeichen in einer Minute, mit Licht oder Rufen, dann eine Minute Pause. Die Antwort sind drei Zeichen in einer Minute. In der App rufen die Wanderer ohne Pause.</p>
           <p id="state" role="status"></p>
         </section>
         <section id="p-figur" hidden>
@@ -117,7 +120,7 @@
               <div><dt>Maus ziehen</dt><dd>umschauen</dd></div>
             </dl>
           </div>
-          <p class="more">Immer: <kbd>Esc</kbd> Menü, <kbd>K</kbd> Karte, <kbd>B</kbd> Tierbuch, <kbd>M</kbd> Ton aus und ein, <kbd>R</kbd> Aufgabe neu starten, <kbd>H</kbd> nochmals. Die Pfeiltasten gehen auch, das Mausrad ändert den Abstand der Kamera.</p>
+          <p class="more">Immer: <kbd>Esc</kbd> Menü, <kbd>K</kbd> Karte, <kbd>B</kbd> Tierbuch, <kbd>M</kbd> Ton aus und ein, <kbd>R</kbd> Aufgabe neu starten, <kbd>H</kbd> rufen im Nebel oder nochmals. Die Pfeiltasten gehen auch, das Mausrad ändert den Abstand der Kamera.</p>
         </section>
         <section id="p-einstellungen" hidden>
           <h2>Einstellungen</h2>
@@ -128,6 +131,8 @@
           <p>«Automatisch» passt das Bild deinem Computer an. Ruckelt es, wähle «Sparsam».</p>
           <h3>Beschriftung</h3>
           <label class="check"><input id="names" type="checkbox" checked /> Namen von Bergen, Tälern und Orten anzeigen</label>
+          <h3>Radar</h3>
+          <label class="check"><input id="radar-on" type="checkbox" checked /> Kleine Karte unten links anzeigen</label>
           <button id="origins" class="second" type="button">Quellen der Daten</button>
         </section>
       </div>

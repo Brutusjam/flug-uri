@@ -23,7 +23,7 @@ Zuerst erscheint das Startbild, mit «Bereit» geht es ins Menü. Das Bild liegt
 
 Beim Start und jederzeit mit `Esc` öffnet sich das Menü:
 
-- **Aufgaben:** «Frei erkunden», «Rettung im Urnersee» oder «Tierbeobachtung». Jede Aufgabe beginnt gleich in der Nähe des Ziels.
+- **Aufgaben:** «Frei erkunden», «Rettung im Urnersee», «Tierbeobachtung» oder «Wanderer im Nebel». Jede Aufgabe beginnt gleich in der Nähe des Ziels.
 - **Figur:** Ina oder Julian. Beide können dasselbe.
 - **Wetter:** Wetter und Tageszeit fest wählen oder von selbst wechseln lassen.
 - **Karte** (`K`): das Gebiet von oben, mit deinem Standort, den entdeckten Orten und dem Ziel der Aufgabe.
@@ -50,6 +50,10 @@ Der Browser merkt sich Figur, Wetter und Einstellungen.
 
 Gelandet wird überall, wo es flach genug ist: nicht an steilen Hängen, im Wasser, im dichten Wald oder auf Dächern. Beim Wandern kreist der Adler am Himmel und landet auf den Pfiff beim nächsten flachen Platz.
 
+## Radar
+
+Unten links zeigt eine kleine runde Karte die Umgebung. Oben ist immer die Blickrichtung, «N» am Rand zeigt nach Norden. Das Kind im See und die Familie erscheinen als genauer Punkt. Tiere und verirrte Wanderer erscheinen nur als Suchkreis. Liegt das Ziel weiter weg, weist ein goldenes Dreieck am Rand die Richtung. In den Einstellungen lässt sich das Radar ausschalten.
+
 ## Aufgaben
 
 **Frei erkunden:** Fliegen und wandern ohne Auftrag. Die Tiere leben trotzdem in den Bergen.
@@ -57,6 +61,8 @@ Gelandet wird überall, wo es flach genug ist: nicht an steilen Hängen, im Wass
 **Rettung im Urnersee:** Ein Kind treibt im See. Flieg tief über das Wasser, der Adler greift das Kind, und setze es mit `E` bei der Familie am Ufer ab. Reicht die Zeit nicht, übernimmt die Seerettung. Mit `H` geht es nochmals los.
 
 **Tierbeobachtung:** Wähle Steinböcke, Gämsen, Murmeltiere oder «Egal welche». Ein goldenes Licht steht über den Tieren, eine Marke zeigt Richtung und Entfernung und im Anflug einen Landeplatz. Am oberen Rand steht immer der nächste Schritt. In der Nähe schweben kleine Rauten über den Tieren. Schleiche mit `C` und fotografiere mit `F` und der Leertaste. Rennen, zu nahes Herangehen und ein tief fliegender Adler verscheuchen die Tiere. Die letzten vier Bilder je Tierart bleiben im Browser auf deinem Computer gespeichert.
+
+**Wanderer im Nebel:** Zwei Wanderer haben sich im Nebelmeer verirrt. Flieg zum goldenen Licht, lande im Nebel und such zu Fuss. Die Gruppe ruft und gibt sechs Lichtzeichen in der Minute, wie beim alpinen Notsignal. Mit `H` rufst du selbst, dann antwortet sie gleich. «Hallo!» im Bild zeigt die ungefähre Richtung, so geht es auch ohne Ton. Hast du die beiden gefunden, folgen sie dir hinauf bis über den Nebel. Du hast fünf Minuten Zeit. Reicht das nicht, übernimmt die Bergrettung. Es gibt 16 Orte im Gebiet.
 
 ## Wetter und Tageszeit
 
@@ -87,7 +93,9 @@ Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `h
 | `src/rider.ts` | Auswahl von Ina oder Julian |
 | `src/homes.ts`, `src/landmarks.ts` | Fenster, Läden und Balkone aus der Nähe, Telldenkmal und Tellskapelle |
 | `src/rescue.ts`, `src/sound.ts` | Challenge «Kind im Urnersee», Geräusche |
+| `src/lost.ts` | Aufgabe «Wanderer im Nebel» |
 | `src/grass.ts`, `src/detail.ts` | Gras und scharfe Wege in der Nähe |
+| `src/map.ts`, `src/radar.ts` | Karte im Menü und Radar im Spiel |
 | `src/labels.ts` | Beschriftung und Entdecken |
 
 ## Quellen

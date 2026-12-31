@@ -39,6 +39,14 @@ export const PARENT: Look = {
   trim: [0.93, 0.9, 0.8], trousers: [0.5, 0.42, 0.32], boots: [0.28, 0.2, 0.16], laces: [0.7, 0.55, 0.38], eyes: [0.3, 0.22, 0.14], adult: true, cargo: true,
 };
 
+/** Die Verirrten im Nebel: eine Frau und ein Mann in kräftigen Farben */
+export const HIKERS: Look[] = [
+  { skin: [0.93, 0.72, 0.58], hair: [0.36, 0.2, 0.12], hairLight: [0.56, 0.34, 0.2], jacket: [0.8, 0.2, 0.2], yoke: [0.5, 0.13, 0.17], zip: [0.95, 0.88, 0.7], shirt: [0.93, 0.85, 0.7],
+    trim: [0.95, 0.88, 0.72], trousers: [0.3, 0.33, 0.4], boots: [0.4, 0.26, 0.17], laces: [0.9, 0.3, 0.2], eyes: [0.28, 0.4, 0.3], long: true, adult: true, pack: { cloth: [0.2, 0.42, 0.46], pull: [0.95, 0.75, 0.2], size: 1.05 } },
+  { skin: [0.8, 0.58, 0.44], hair: [0.3, 0.27, 0.25], hairLight: [0.5, 0.47, 0.44], jacket: [0.93, 0.7, 0.15], yoke: [0.35, 0.38, 0.4], zip: [0.25, 0.28, 0.3], shirt: [0.4, 0.52, 0.42],
+    trim: [0.93, 0.9, 0.8], trousers: [0.42, 0.36, 0.28], boots: [0.27, 0.2, 0.16], laces: [0.7, 0.55, 0.38], eyes: [0.3, 0.22, 0.14], adult: true, cargo: true, pack: { cloth: [0.55, 0.24, 0.16], pull: [0.9, 0.85, 0.7], size: 1.15 } },
+];
+
 /** Kopfform: Einheitskugel zu Gesicht mit Kinn, Wangen, Nase und Augenhöhlen */
 function skull(adult: boolean) {
   const long = adult ? 1.07 : 1;

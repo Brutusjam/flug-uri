@@ -4,6 +4,7 @@ import { figureMaterial } from './figure';
 import type { Flight } from './flight';
 import type { Journey } from './journey';
 import { random } from './mesh';
+import type { Zone } from './radar';
 import type { Sound } from './sound';
 import type { Walker } from './walk';
 import type { World } from './world';
@@ -180,6 +181,8 @@ export class Wildlife extends THREE.Group {
     for (const b of h.beasts) { b.x = b.tx = b.hole.x; b.z = b.tz = b.hole.y; }
     this.hunt = this.last = h;
     this.doneFor = 0;
+    const a = Math.random() * 6.283;
+    this.shift.set(Math.cos(a), Math.sin(a)).multiplyScalar(70 + Math.random() * 60);
     return h;
   }
   stop() {
@@ -194,7 +197,7 @@ export class Wildlife extends THREE.Group {
     return true;
   }
   /** Name der nächsten bekannten Gegend */
-  area(h: Herd) {
+  area(h: { at: THREE.Vector3 }) {
     const near = this.world.places.filter((p) => p.find && p.k !== 'see').map((p) => ({ p, d: Math.hypot(p.x - h.at.x, p.z - h.at.z) })).sort((a, b) => a.d - b.d)[0];
     return `${near.p.n}, ${Math.round(h.at.y / 50) * 50} m ü. M.`;
   }
@@ -231,6 +234,12 @@ export class Wildlife extends THREE.Group {
     if (!this.journey.onFoot && this.far < 1000 && h.at.distanceTo(h.home) < 60) return { at: this.pin.copy(h.spot).setY(h.spot.y + 3), text: 'Hier landen' };
     return { at: this.pin.copy(h.at).setY(h.at.y + 3), text: NAMES[h.kind][1] };
   }
+  /** Auf dem Radar: nur ein Suchkreis, die Tiere sind nicht genau in der Mitte */
+  get zone(): Zone | null {
+    const h = this.hunt;
+    return h && { x: h.at.x + this.shift.x, z: h.at.z + this.shift.y, r: 230 };
+  }
+  private readonly shift = new THREE.Vector2();
   get names() {
     return this.hunt ? NAMES[this.hunt.kind][1] : '';
   }
