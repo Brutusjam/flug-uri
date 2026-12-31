@@ -3,12 +3,14 @@ import { TriangleSoup, random, unit, type V3 } from './mesh';
 import { Sculpt, curve, mixTo, smooth, type P3 } from './sculpt';
 import { common, shared } from './shaders';
 
-/** Gross genug, um ein Kind zu tragen: rund 15 m Spannweite */
-export const EAGLE_SCALE = 5.5;
+/** Gross genug, um ein Kind zu tragen: gut 8 m Spannweite, das Verhältnis zur Figur wie auf dem Startbild */
+export const EAGLE_SCALE = 2.9;
 /** Höhe der Körpermitte über dem Boden, wenn der Adler steht */
-export const STAND = 1.03;
+export const STAND = 0.187 * EAGLE_SCALE;
 /** Sitzplatz auf dem Rücken, in Adler-Einheiten */
 export const SEAT = new THREE.Vector3(0, 0.13, -0.19);
+/** Fusspunkt der sitzenden Figur über der Körpermitte, in Metern */
+export const RIDER = SEAT.y * EAGLE_SCALE - 0.66;
 
 const DARK: V3 = [0.17, 0.13, 0.12];
 const BROWN: V3 = [0.31, 0.22, 0.17];

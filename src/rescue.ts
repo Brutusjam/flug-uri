@@ -295,7 +295,7 @@ export class Rescue extends THREE.Group {
     }
     if (this.state === 'swim' && journey.mode === 'ride') {
       const flat = Math.hypot(flight.pos.x - spot.x, flight.pos.z - spot.z);
-      if (flat < 11 && flight.pos.y - spot.y < 13) {
+      if (flat < 11 && flight.pos.y - spot.y < 9.5) {
         this.splash();
         this.put('carry');
         // jetzt sind die Bäume am Ufer geladen: Platz nochmals prüfen
@@ -344,7 +344,9 @@ export class Rescue extends THREE.Group {
       if (child.parent !== this.eagle) this.eagle.add(child);
       const s = 0.78 / EAGLE_SCALE;
       child.scale.setScalar(s);
-      child.position.set(0, -0.09 - 1.62 * s, 0.02);
+      // vom Wasser hinauf in die Fänge
+      const up = Math.min(1, this.time / 0.35);
+      child.position.copy(this.eagle.worldToLocal(this.v.set(spot.x, spot.y - 0.64, spot.z))).lerp(this.v.set(0, -0.09 - 1.62 * s, 0.02), up * (2 - up));
       child.rotation.set(0.25 + Math.sin(t * 2.1) * 0.08, 0, Math.sin(t * 1.6) * 0.07);
       child.setLight(1);
       child.animate(dt, { speed: 0, riding: false, airborne: true, wind: 0.6, wave: 0.9 });

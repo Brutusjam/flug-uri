@@ -132,7 +132,7 @@ export class Flight {
       const d = Math.hypot(dx, dz), high = this.pos.y - this.prey.y;
       const off = Math.atan2(Math.sin(Math.atan2(dx, -dz) - this.yaw), Math.cos(Math.atan2(dx, -dz) - this.yaw));
       if (d < 320 && high < 20 + d * 0.4 && Math.abs(off) < 0.8) {
-        hunt = Math.atan2(6 - high, Math.max(d, 25));
+        hunt = Math.max(-0.7, Math.atan2(4.5 - high, Math.max(d - 50, 14)));
         turn = Math.max(-1, Math.min(1, turn * 0.4 + off * 3));
       }
     }
@@ -150,10 +150,13 @@ export class Flight {
     // Gelände voraus: rechtzeitig hochziehen
     for (const t of [0.6, 1.2, 2]) {
       const d = this.speed * t;
-      const g = this.floor(this.pos.x + Math.sin(this.yaw) * d, this.pos.z - Math.cos(this.yaw) * d);
-      want = Math.max(want, Math.min(1.15, Math.atan2(g + 4 - this.pos.y, d)));
+      const x = this.pos.x + Math.sin(this.yaw) * d, z = this.pos.z - Math.cos(this.yaw) * d;
+      // im Tiefflug zum Kind über offenem Wasser nur kurz vorausschauen
+      if (hunt && t > 0.6 && near.cover(x, z)[3] > 200) continue;
+      const g = this.floor(x, z);
+      want = Math.max(want, Math.min(1.15, Math.atan2(g + (hunt ? 0.5 : 4) - this.pos.y, d)));
     }
-    this.pitch += (want - this.pitch) * ease(want > this.pitch ? 2.6 : 2);
+    this.pitch += (want - this.pitch) * ease(hunt ? 4.5 : want > this.pitch ? 2.6 : 2);
 
     const sin = Math.sin(this.pitch);
     const target = hunt ? 52 : 80 + (sin < 0 ? -sin * 175 : -sin * 60) + this.flapping * 40;

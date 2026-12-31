@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import './style.css';
 import { DetailMap } from './detail';
-import { Eagle, EAGLE_SCALE, SEAT } from './eagle';
+import { Eagle, EAGLE_SCALE, RIDER, SEAT } from './eagle';
 import { Beacon } from './beacon';
 import { Chart } from './map';
 import { Menu, type Page } from './menu';
@@ -182,7 +182,7 @@ async function start() {
     eyeYaw.p += (flight.pitch * 0.72 - eyeYaw.p) * e(3);
     const p = eyeYaw.p - 0.07;
     fwd.set(Math.sin(eyeYaw.v) * Math.cos(p), Math.sin(p), -Math.cos(eyeYaw.v) * Math.cos(p));
-    const dist = 21 * controls.zoom;
+    const dist = 12.5 * controls.zoom;
     // Versatz senkrecht zur Blickrichtung, so bleibt der Adler auch im Steigflug im Bild
     // Hängt das Kind am Adler, geht die Kamera tiefer, damit man es sieht
     airLift += ((rescue.state === 'carry' ? 0.04 : flight.prey && flight.pos.distanceTo(flight.prey) < 200 ? 0.16 : 0.33) - airLift) * e(1.8);
@@ -191,7 +191,7 @@ async function start() {
     airAt.x -= Math.sin(eyeYaw.v) * Math.sin(p) * lift;
     airAt.y += Math.cos(p) * lift;
     airAt.z += Math.cos(eyeYaw.v) * Math.sin(p) * lift;
-    airAt.y = Math.max(airAt.y, world.height(airAt.x, airAt.z) + 5, houses.top(airAt.x, airAt.z, 2) + 2);
+    airAt.y = Math.max(airAt.y, world.height(airAt.x, airAt.z) + 3, houses.top(airAt.x, airAt.z, 2) + 2);
     cam.position.copy(airAt);
     cam.lookAt(aim.copy(airAt).add(fwd));
     cam.rotateZ(-flight.bank * 0.12);
@@ -270,7 +270,7 @@ async function start() {
     if (journey.riding) {
       if (who.parent !== eagle) eagle.add(who);
       who.scale.setScalar(1 / EAGLE_SCALE);
-      who.position.copy(SEAT).setY(SEAT.y - 0.72 / EAGLE_SCALE);
+      who.position.copy(SEAT).setY(RIDER / EAGLE_SCALE);
       who.rotation.set(0, 0, 0);
     } else {
       if (who.parent !== scene) scene.add(who);
@@ -288,7 +288,7 @@ async function start() {
     const [b0, b1] = shared.uBlob.value;
     b0.set(journey.feet.x, journey.feet.z, 0.5, journey.riding ? 0 : 0.55);
     const high = flight.pos.y - world.height(flight.pos.x, flight.pos.z);
-    b1.set(flight.pos.x, flight.pos.z, 2.6 + high * 0.08, 0.5 * Math.max(0, 1 - high / 70));
+    b1.set(flight.pos.x, flight.pos.z, 0.48 * EAGLE_SCALE + high * 0.06, 0.5 * Math.max(0, 1 - high / 70));
     const above = cam.position.y - world.height(cam.position.x, cam.position.z);
     detail.update(hero.x, hero.z, above < 260);
     cam.getWorldDirection(fwd).setY(0).normalize();
