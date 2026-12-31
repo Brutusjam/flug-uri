@@ -37,6 +37,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #dir { min-width: 5.6em; }
 #keys { position: fixed; left: 50%; bottom: 14px; translate: -50% 0; margin: 0; padding: 7px 18px; display: flex; flex-wrap: wrap; gap: 4px 20px; width: max-content; max-width: 94vw; background: var(--deep); border-radius: 8px; transition: opacity 1s; }
 #keys.gone { opacity: 0; }
+#task { position: fixed; top: 18px; left: 50%; translate: -50% 0; display: flex; align-items: baseline; gap: 16px; padding: 6px 20px; background: var(--deep); border-radius: 8px; font-size: 20px; white-space: nowrap; opacity: 0; transition: opacity 0.4s; }
+#task.on { opacity: 1; }
+#task b { min-width: 2.4em; font-size: 26px; font-weight: 800; line-height: 1.2; text-align: right; font-variant-numeric: tabular-nums lining-nums; }
+#task b:empty { display: none; }
+#task.late b { color: var(--gold); }
+#pin { position: fixed; left: 0; top: 0; display: none; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; font-weight: 800; font-size: 19px; line-height: 1.1; white-space: nowrap; text-shadow: var(--glow); }
+#pin.on { display: flex; }
+#pin i { width: 22px; height: 22px; background: var(--gold); clip-path: polygon(50% 100%, 0 25%, 50% 0, 100% 25%); }
 #act { position: fixed; left: 50%; bottom: 74px; translate: -50% 0; margin: 0; padding: 8px 20px; font-size: 21px; font-weight: 800; background: var(--deep); border-radius: 8px; white-space: nowrap; opacity: 0; transition: opacity 0.25s; font-variant-numeric: tabular-nums; }
 #act.on { opacity: 1; }
 kbd { display: inline-block; min-width: 1.7em; padding: 0 0.45em; margin: 0 2px 0 0; text-align: center; font: 500 0.88em/1.6 'Alegreya Sans', sans-serif; color: var(--ink); background: var(--paper); border-radius: 4px; }
@@ -62,6 +70,8 @@ dl div { display: grid; grid-template-columns: 116px 1fr; align-items: baseline;
 .more { margin: 0; max-width: 34em; }
 dd { margin: 0; }
 #go { align-self: flex-start; padding: 11px 28px; border: 0; border-radius: 8px; background: var(--gold); color: var(--ink); font-size: 21px; font-weight: 800; }
+#again { align-self: flex-start; padding: 8px 20px; border: 2px solid var(--gold); border-radius: 8px; background: none; font-weight: 800; }
+#again:hover { background: rgba(255, 201, 74, 0.18); }
 #go:hover:enabled { background: #ffd873; }
 #go:disabled { background: #b9cbcd; cursor: progress; }
 #error { margin: 0; color: #ffd0b8; }
@@ -77,4 +87,4 @@ dialog button { padding: 7px 20px; border: 0; border-radius: 6px; background: va
 @media (max-width: 1150px) { #keys { bottom: 52px; } #act { bottom: 112px; } }
 @media (max-width: 700px) { #menu { padding-right: 44px; background: rgba(18, 46, 56, 0.9); } }
 @media (max-height: 720px) { #menu { justify-content: flex-start; } h1 { font-size: 44px; } }
-@media (prefers-reduced-motion: reduce) { .tag, #toast, #menu, #hint, #keys, #act { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .tag, #toast, #menu, #hint, #keys, #act, #task { transition: none; } }

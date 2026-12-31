@@ -29,6 +29,14 @@ npm run fliegen
 
 Gelandet wird überall, wo es flach genug ist: nicht an steilen Hängen, im Wasser, im dichten Wald oder auf Dächern. Beim Wandern kreist der Adler am Himmel und landet auf den Pfiff beim nächsten flachen Platz.
 
+## Challenges
+
+**Kind im Urnersee:** Irgendwo auf dem See ruft ein Kind um Hilfe. Mit `H` nimmst du an. Flieg tief über das Wasser, der Adler greift das Kind, und setze es mit `E` bei der Familie am Ufer ab. Reicht die Zeit nicht, übernimmt die Seerettung. Nach der Rettung kannst du die Challenge in der Pause erneut starten.
+
+## Töne
+
+Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `hilfe.mp3`, `pickup.mp3` und `absetzen.mp3` aus `public/ton`. Fehlt eine Datei, ersetzt sie ein im Browser erzeugtes Geräusch. Alle übrigen Töne entstehen im Browser.
+
 ## Entwicklung
 
 - `npm run dev` startet die Entwicklungsversion, `npm run build` prüft die Typen und baut nach `dist`.
@@ -41,7 +49,8 @@ Gelandet wird überall, wo es flach genug ist: nicht an steilen Hängen, im Wass
 | `src/trees.ts`, `src/houses.ts`, `src/sky.ts`, `src/eagle.ts` | Wald, Häuser, Himmel, Adler |
 | `src/flight.ts` | Flugverhalten und Eingabe |
 | `src/journey.ts` | Reiten, Landen, Absteigen, Adler rufen |
-| `src/walk.ts`, `src/girl.ts` | Gehen mit Hindernissen, Figur und Bewegungen |
+| `src/walk.ts`, `src/figure.ts` | Gehen mit Hindernissen, Figuren und Bewegungen |
+| `src/rescue.ts`, `src/sound.ts` | Challenge «Kind im Urnersee», Geräusche |
 | `src/grass.ts`, `src/detail.ts` | Gras und scharfe Wege in der Nähe |
 | `src/labels.ts` | Beschriftung und Entdecken |
 

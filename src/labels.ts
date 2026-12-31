@@ -70,7 +70,7 @@ export class Labels {
     return false;
   }
 
-  update(dt: number, cam: THREE.PerspectiveCamera, hero: THREE.Vector3, w: number, h: number, toast = false) {
+  update(dt: number, cam: THREE.PerspectiveCamera, hero: THREE.Vector3, w: number, h: number, toast = false, task = false) {
     this.clock += dt;
     const eye = cam.position;
     const cand: { t: Tag; x: number; y: number; p: number }[] = [];
@@ -93,6 +93,7 @@ export class Labels {
     const ex = ((this.v.x + 1) / 2) * w, ey = ((1 - this.v.y) / 2) * h;
     const boxes: number[][] = [[ex - h * 0.13, ey - h * 0.07, ex + h * 0.13, ey + h * 0.09]];
     if (toast) boxes.push([w / 2 - 210, h * 0.15 - 6, w / 2 + 210, h * 0.15 + 120]);
+    if (task) boxes.push([w / 2 - 280, 0, w / 2 + 280, 128]);
     const next = new Set<Tag>();
     for (const { t, x, y } of cand) {
       if (next.size >= MAX) break;

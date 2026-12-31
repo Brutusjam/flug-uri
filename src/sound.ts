@@ -1,0 +1,177 @@
+type Clip = 'hilfe' | 'pickup' | 'absetzen';
+const CLIPS: Clip[] = ['hilfe', 'pickup', 'absetzen'];
+
+/**
+ * Geräusche werden im Browser erzeugt. Liegen in `public/ton` Aufnahmen
+ * (hilfe.mp3, pickup.mp3, absetzen.mp3), ersetzen sie Hilferuf, Aufnehmen und Absetzen.
+ */
+export class Sound {
+  private ctx?: AudioContext;
+  private out?: GainNode;
+  private on = true;
+  private readonly clips = new Map<Clip, AudioBuffer>();
+  private voice?: { source: AudioBufferSourceNode; level: GainNode };
+
+  /** Browser erlauben Ton erst nach einem Klick oder Tastendruck. */
+  wake() {
+    if (!this.ctx) {
+      this.ctx = new AudioContext();
+      this.out = this.ctx.createGain();
+      this.out.gain.value = +this.on;
+      this.out.connect(this.ctx.destination);
+      for (const c of CLIPS) void this.load(c);
+    }
+    void this.ctx.resume();
+  }
+  rest() {
+    void this.ctx?.suspend();
+  }
+  toggle() {
+    this.on = !this.on;
+    if (this.out) this.out.gain.value = +this.on;
+    return this.on;
+  }
+
+  private async load(name: Clip) {
+    try {
+      const r = await fetch(new URL(`ton/${name}.mp3`, document.baseURI));
+      if (!r.ok || !r.headers.get('content-type')?.startsWith('audio')) return;
+      this.clips.set(name, await this.ctx!.decodeAudioData(await r.arrayBuffer()));
+    } catch {
+      // ohne Aufnahme bleibt das erzeugte Geräusch
+    }
+  }
+
+  /** Spielt eine Aufnahme; die Stimme des Kindes überlagert sich nie selbst. */
+  private speak(name: Clip, volume: number, pan = 0) {
+    const buffer = this.clips.get(name);
+    if (!buffer) return false;
+    this.hush();
+    this.play((c, to, t) => {
+      const source = c.createBufferSource(), level = c.createGain();
+      source.buffer = buffer;
+      source.connect(level).connect(to);
+      source.start(t);
+      this.voice = { source, level };
+    }, volume, pan);
+    return true;
+  }
+  /** Laufende Aufnahme rasch ausblenden */
+  private hush() {
+    const { voice, ctx } = this;
+    this.voice = undefined;
+    if (!voice || !ctx) return;
+    voice.level.gain.setTargetAtTime(0, ctx.currentTime, 0.025);
+    voice.source.stop(ctx.currentTime + 0.15);
+  }
+
+  private play(make: (c: BaseAudioContext, to: AudioNode, t: number) => void, volume = 1, pan = 0) {
+    const { ctx, out } = this;
+    if (!ctx || !out || volume <= 0.005) return;
+    const g = ctx.createGain(), p = ctx.createStereoPanner();
+    g.gain.value = volume;
+    p.pan.value = pan;
+    g.connect(p).connect(out);
+    make(ctx, g, ctx.currentTime + 0.03);
+  }
+
+  whistle() { this.play(whistle); }
+  /** Hilferuf; `pan` von -1 links bis 1 rechts */
+  cry(volume: number, pan: number) { if (!this.speak('hilfe', volume, pan)) this.play(cry, volume, pan); }
+  /** Der Adler greift das Kind */
+  pickUp() { if (!this.speak('pickup', 0.75)) this.play(splash); }
+  /** Das Kind ist bei der Familie */
+  setDown() { if (!this.speak('absetzen', 0.75)) this.play(chime); }
+  horn(volume: number, pan: number) { this.play(horn, volume, pan); }
+}
+
+const curve = (p: AudioParam, t: number, points: [number, number][]) => {
+  p.setValueAtTime(points[0][1], t);
+  for (const [at, v] of points) p.linearRampToValueAtTime(v, t + at);
+};
+
+function noise(c: BaseAudioContext, seconds: number) {
+  const b = c.createBuffer(1, Math.ceil(c.sampleRate * seconds), c.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const s = c.createBufferSource();
+  s.buffer = b;
+  return s;
+}
+
+function whistle(c: BaseAudioContext, to: AudioNode, t: number) {
+  const o = c.createOscillator(), g = c.createGain();
+  curve(o.frequency, t, [[0, 1500], [0.16, 2500], [0.239, 2500], [0.24, 1900], [0.42, 2900], [0.68, 1700]]);
+  curve(g.gain, t, [[0, 0], [0.04, 0.07], [0.17, 0.05], [0.21, 0], [0.26, 0.08], [0.5, 0.06], [0.7, 0]]);
+  o.connect(g).connect(to);
+  o.start(t);
+  o.stop(t + 0.75);
+}
+
+/** «Hil-fe»: heller Ton durch die Formanten von I und E, dazu Hauch für H und F */
+export function cry(c: BaseAudioContext, to: AudioNode, t: number) {
+  const voice = c.createOscillator(), wobble = c.createOscillator(), depth = c.createGain(), level = c.createGain();
+  voice.type = 'sawtooth';
+  curve(voice.frequency, t, [[0, 430], [0.12, 560], [0.5, 590], [0.62, 520], [0.75, 470], [1.15, 390]]);
+  wobble.frequency.value = 6;
+  depth.gain.value = 9;
+  wobble.connect(depth).connect(voice.frequency);
+  curve(level.gain, t, [[0, 0], [0.07, 0], [0.13, 0.5], [0.48, 0.45], [0.6, 0.02], [0.7, 0.02], [0.78, 0.4], [1, 0.25], [1.2, 0]]);
+  voice.connect(level);
+  for (const [i, l, e, gain, q] of [[430, 450, 620, 1, 5], [2700, 1700, 2100, 0.55, 9], [3500, 3000, 3100, 0.25, 9]]) {
+    const f = c.createBiquadFilter(), g = c.createGain();
+    f.type = 'bandpass';
+    f.Q.value = q;
+    curve(f.frequency, t, [[0, i], [0.38, i], [0.55, l], [0.75, e], [1.2, e]]);
+    g.gain.value = gain;
+    level.connect(f).connect(g).connect(to);
+  }
+  const breath = noise(c, 0.8), hiss = c.createBiquadFilter(), air = c.createGain();
+  hiss.type = 'bandpass';
+  hiss.frequency.value = 3800;
+  hiss.Q.value = 0.6;
+  curve(air.gain, t, [[0, 0], [0.04, 0.12], [0.11, 0], [0.57, 0], [0.63, 0.12], [0.71, 0.1], [0.77, 0]]);
+  breath.connect(hiss).connect(air).connect(to);
+  breath.start(t);
+  for (const o of [voice, wobble]) { o.start(t); o.stop(t + 1.25); }
+}
+
+function splash(c: BaseAudioContext, to: AudioNode, t: number) {
+  const n = noise(c, 1.2), f = c.createBiquadFilter(), g = c.createGain();
+  f.type = 'lowpass';
+  curve(f.frequency, t, [[0, 5200], [0.25, 2200], [1.1, 500]]);
+  curve(g.gain, t, [[0, 0], [0.03, 0.35], [0.3, 0.14], [1.1, 0]]);
+  n.connect(f).connect(g).connect(to);
+  n.start(t);
+}
+
+function chime(c: BaseAudioContext, to: AudioNode, t: number) {
+  [523.3, 659.3, 784, 1046.5].forEach((hz, i) => {
+    const at = t + i * 0.13;
+    for (const [k, v] of [[1, 0.13], [2, 0.035]]) {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = 'triangle';
+      o.frequency.value = hz * k;
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(v, at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0005, at + 1.3);
+      o.connect(g).connect(to);
+      o.start(at);
+      o.stop(at + 1.35);
+    }
+  });
+}
+
+function horn(c: BaseAudioContext, to: AudioNode, t: number) {
+  for (const hz of [233, 294]) {
+    const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain();
+    o.type = 'sawtooth';
+    o.frequency.value = hz;
+    f.type = 'lowpass';
+    f.frequency.value = 900;
+    curve(g.gain, t, [[0, 0], [0.05, 0.12], [0.5, 0.12], [0.6, 0], [0.75, 0], [0.8, 0.12], [1.4, 0.12], [1.55, 0]]);
+    o.connect(f).connect(g).connect(to);
+    o.start(t);
+    o.stop(t + 1.6);
+  }
+}

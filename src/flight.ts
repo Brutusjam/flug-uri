@@ -79,6 +79,8 @@ export class Flight {
   speed = 80;
   flapping = 0;
   diving = 0;
+  /** Ziel, das der Adler im Tiefflug von selbst ansteuert, wenn man ungefähr darauf zufliegt */
+  prey: THREE.Vector3 | null = null;
   /** 0 direkt nach dem Abheben, danach 1: so lange darf der Adler tiefer fliegen als sonst */
   rise = 1;
   /** true, solange der Adler am Rand des gebauten Gebiets umkehrt */
@@ -104,7 +106,9 @@ export class Flight {
   }
 
   private floor(x: number, z: number) {
-    return Math.max(this.world.height(x, z) + 9 + (this.world.near.cover(x, z)[0] > 120 ? 26 : 0), this.roof(x, z) + 5);
+    const c = this.world.near.cover(x, z);
+    // über dem See darf er tiefer fliegen
+    return Math.max(this.world.height(x, z) + (c[3] > 200 ? 3.5 : 9) + (c[0] > 120 ? 26 : 0), this.roof(x, z) + 5);
   }
 
   update(dt: number, c: { turn: number; climb: number; flap: number; dive: number }) {
@@ -119,6 +123,16 @@ export class Flight {
       const off = Math.atan2(Math.sin(home - this.yaw), Math.cos(home - this.yaw));
       if (Math.abs(off) > 0.6) turn = Math.sign(off);
     }
+    let hunt = 0;
+    if (this.prey) {
+      const dx = this.prey.x - this.pos.x, dz = this.prey.z - this.pos.z;
+      const d = Math.hypot(dx, dz), high = this.pos.y - this.prey.y;
+      const off = Math.atan2(Math.sin(Math.atan2(dx, -dz) - this.yaw), Math.cos(Math.atan2(dx, -dz) - this.yaw));
+      if (d < 320 && high < 20 + d * 0.4 && Math.abs(off) < 0.8) {
+        hunt = Math.atan2(6 - high, Math.max(d, 25));
+        turn = Math.max(-1, Math.min(1, turn * 0.4 + off * 3));
+      }
+    }
     this.diving += (c.dive - this.diving) * ease(5);
     this.flapping += (c.flap * (1 - c.dive) - this.flapping) * ease(6);
     this.bank += (turn * 0.95 - this.bank) * ease(3.2);
@@ -128,6 +142,7 @@ export class Flight {
     if (c.flap) want = Math.max(want, 0.1) + 0.24;
     if (c.dive) want = -1.0 + c.climb * 0.3;
     if (!c.climb && !c.flap && !c.dive) want = -0.03;
+    if (hunt) want = hunt;
     if (this.pos.y > CEILING) want = Math.min(want, -0.1);
     // Gelände voraus: rechtzeitig hochziehen
     for (const t of [0.6, 1.2, 2]) {
@@ -138,8 +153,8 @@ export class Flight {
     this.pitch += (want - this.pitch) * ease(want > this.pitch ? 2.6 : 2);
 
     const sin = Math.sin(this.pitch);
-    const target = 80 + (sin < 0 ? -sin * 175 : -sin * 60) + this.flapping * 40;
-    this.speed += (Math.max(42, target) - this.speed) * ease(this.diving > 0.5 ? 0.9 : 0.6);
+    const target = hunt ? 52 : 80 + (sin < 0 ? -sin * 175 : -sin * 60) + this.flapping * 40;
+    this.speed += (Math.max(42, target) - this.speed) * ease(hunt ? 1.4 : this.diving > 0.5 ? 0.9 : 0.6);
 
     const f = this.forward(new THREE.Vector3());
     this.pos.addScaledVector(f, this.speed * dt);
