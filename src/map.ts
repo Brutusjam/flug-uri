@@ -1,10 +1,7 @@
 import type { Labels } from './labels';
-import type { World } from './world';
+import { HOUSE, type Place, type World } from './world';
 
 const SCALE = 20, SHARP = 1.6;
-type C = [number, number, number];
-const mix = (a: C, b: C, k: number): C => { const t = Math.max(0, Math.min(1, k)); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; };
-
 export interface Mark { x: number; z: number; r: number; text: string }
 
 /** Gemalte Karte des Gebiets, Norden ist oben. */
@@ -20,34 +17,63 @@ export class Chart {
 
   /** Malt ein Stück Gelände von oben; `scale`: Meter je Bildpunkt, `simple`: helle, einfache Farben fürs Radar */
   tile(x0: number, z0: number, w: number, h: number, scale: number, simple = false) {
-    const { near } = this.world;
-    const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d')!, img = g.createImageData(w, h);
-    for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++) {
-        const x = x0 + (i + 0.5) * scale, z = z0 + (j + 0.5) * scale, y = near.height(x, z), [wood, , road, water] = near.cover(x, z);
-        const dx = (near.height(x + scale, z) - near.height(x - scale, z)) / (2 * scale), dz = (near.height(x, z + scale) - near.height(x, z - scale)) / (2 * scale);
-        let p: C = mix([146, 186, 92], [190, 190, 108], (y - 900) / 1000);
-        p = mix(p, [168, 160, 144], Math.max((Math.hypot(dx, dz) - 0.75) * 2, (y - 2150) / 350));
-        p = mix(p, [240, 244, 245], (y - 2600) / 200);
-        p = mix(p, [74, 128, 70], (wood / 255) * 0.9);
-        p = mix(p, [240, 226, 178], (road / 255) * 0.9);
-        if (simple) {
-          const steep = Math.hypot(dx, dz);
-          p = mix([182, 214, 128], [116, 165, 96], (steep - 0.12) * 1.8);
-          p = mix(p, [92, 148, 88], (wood / 255) * 0.75);
-          p = mix(p, [158, 164, 158], Math.max((steep - 0.95) * 2, (y - 2050) / 300));
-          p = mix(p, [246, 231, 190], (road / 255) * 0.85);
+    const { near, mid, far } = this.world, D = 2 * scale;
+    const c = Object.assign(document.createElement('canvas'), { width: w, height: h }), g = c.getContext('2d')!, img = g.createImageData(w, h), out = img.data;
+    // Ganze Karte: direkt aus dem groben Raster, das ist viel schneller
+    const whole = scale === mid.meta.step && x0 === mid.meta.x0 && z0 === mid.meta.z0, H = mid.heights, M = mid.mask, W = mid.meta.w;
+    let r = 0, gr = 0, b = 0;
+    const mix = (R: number, G: number, B: number, k: number) => {
+      const t = k < 0 ? 0 : k > 1 ? 1 : k;
+      r += (R - r) * t; gr += (G - gr) * t; b += (B - b) * t;
+    };
+    for (let j = 0, o = 0; j < h; j++)
+      for (let i = 0; i < w; i++, o += 4) {
+        const x = x0 + (i + 0.5) * scale, z = z0 + (j + 0.5) * scale;
+        let y, dx, dz, wood, road, water;
+        if (whole) {
+          const k = j * W + i, m = k * 4;
+          y = H[k];
+          dx = i && i < w - 1 ? (H[k + 1] - H[k - 1]) / D : 0;
+          dz = j && j < h - 1 ? (H[k + W] - H[k - W]) / D : 0;
+          wood = M[m]; road = M[m + 2]; water = M[m + 3];
+        } else {
+          y = near.height(x, z);
+          dx = (near.height(x + scale, z) - near.height(x - scale, z)) / D;
+          dz = (near.height(x, z + scale) - near.height(x, z - scale)) / D;
+          [wood, , road, water] = near.cover(x, z);
         }
-        const light = simple ? Math.max(0.86, Math.min(1.1, 1 + (dx * 0.8 + dz * 0.45) * 0.16)) : Math.max(0.55, Math.min(1.28, 1 + (dx * 0.8 + dz * 0.45) * 0.5));
-        p = water > 110 ? (simple ? [82, 170, 178] : [84, 164, 184]) : (p.map((v) => v * light) as C);
-        img.data.set([...p, 255], (j * w + i) * 4);
+        const steep = Math.sqrt(dx * dx + dz * dz), ice = y > 1900 ? far.cover(x, z)[2] / 255 : 0;
+        let light = 1;
+        if (water > 110) {
+          if (simple) { r = 82; gr = 170; b = 178; } else { r = 84; gr = 164; b = 184; }
+        } else if (simple) {
+          r = 182; gr = 214; b = 128;
+          mix(116, 165, 96, (steep - 0.12) * 1.8);
+          mix(92, 148, 88, (wood / 255) * 0.75);
+          mix(158, 164, 158, Math.max((steep - 0.95) * 2, (y - 2050) / 300));
+          mix(236, 242, 244, ice);
+          mix(246, 231, 190, (road / 255) * 0.85);
+          light = Math.max(0.86, Math.min(1.1, 1 + (dx * 0.8 + dz * 0.45) * 0.16));
+        } else {
+          r = 146; gr = 186; b = 92;
+          mix(190, 190, 108, (y - 900) / 1000);
+          mix(168, 160, 144, Math.max((steep - 0.75) * 2, (y - 2150) / 350));
+          mix(240, 244, 245, Math.max((y - 2600) / 200, ice));
+          mix(74, 128, 70, (wood / 255) * 0.9);
+          mix(240, 226, 178, (road / 255) * 0.9);
+          light = Math.max(0.55, Math.min(1.28, 1 + (dx * 0.8 + dz * 0.45) * 0.5));
+        }
+        r *= light; gr *= light; b *= light;
+        // ausserhalb des Spielgebiets verblasst die Karte
+        if (whole) mix(205, 214, 204, -near.inside(x, z) / 400 < 0 ? 0 : Math.min(0.62, 0.35 - near.inside(x, z) / 900));
+        out[o] = r; out[o + 1] = gr; out[o + 2] = b; out[o + 3] = 255;
       }
     g.putImageData(img, 0, 0);
     g.fillStyle = '#b4553c';
-    const H = this.world.houses;
+    const B = this.world.houses;
     const size = Math.max(1.1, 11 / scale);
     // auf dem Radar im Flug stehen Häuschen für ganze Dörfer
-    if (!simple || scale < 10) for (let i = 0; i < H.length; i += 7) g.fillRect((H[i] - x0) / scale - (size - 1.1) / 2, (H[i + 1] - z0) / scale - (size - 1.1) / 2, size, size);
+    if (!simple || scale < 10) for (let i = 0; i < B.length; i += HOUSE) g.fillRect((B[i] - x0) / scale - (size - 1.1) / 2, (B[i + 1] - z0) / scale - (size - 1.1) / 2, size, size);
     return c;
   }
 
@@ -105,7 +131,8 @@ export class Chart {
     }
     // Orte zuerst, dann Seen, Gipfel und Täler; was keinen Platz hat, bleibt weg
     const RANK = { ort: 0, see: 1, peak: 2, pass: 3, tal: 4, weiler: 9, gletscher: 9 };
-    const tags = this.labels.tags.filter(({ place: p }) => p.find && (RANK[p.k] < 9 || names.includes(p.n)) && world.near.contains(p.x, p.z, 100)).sort((a, b) => +names.includes(b.place.n) - +names.includes(a.place.n) || RANK[a.place.k] - RANK[b.place.k] || b.place.y - a.place.y);
+    const rank = (p: Place) => (p.k === 'pass' && p.see > 5000 ? 0.5 : RANK[p.k]);
+    const tags = this.labels.tags.filter(({ place: p }) => p.find && (RANK[p.k] < 9 || names.includes(p.n)) && world.near.contains(p.x, p.z, 100)).sort((a, b) => +names.includes(b.place.n) - +names.includes(a.place.n) || rank(a.place) - rank(b.place) || b.place.y - a.place.y);
     for (const { place: p, found } of tags) {
       const x = X(p.x), y = Z(p.z), gold = found ? '#ffc94a' : '#fffdf2';
       if (p.k === 'peak') {
@@ -130,7 +157,7 @@ export class Chart {
     g.fill();
     g.restore();
     // Ausschnitt so, dass auch das Ziel zu sehen ist
-    const to = mark?.z ?? route[Math.floor(route.length / 2)]?.z;
-    return (to === undefined ? my : (my + Z(to)) / 2) / canvas.height;
+    const to = mark ?? route[Math.floor(route.length / 2)];
+    return [(to ? (mx + X(to.x)) / 2 : mx) / canvas.width, (to ? (my + Z(to.z)) / 2 : my) / canvas.height];
   }
 }

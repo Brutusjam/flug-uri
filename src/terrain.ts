@@ -37,20 +37,32 @@ const vertex = /* glsl */ `
 attribute vec3 node;
 uniform highp sampler2D tHeight;
 uniform vec4 uGrid; // x0, z0, step, -
+#ifdef NEAR
+uniform vec4 uShown; // Kacheln im Bildspeicher
+#endif
 varying vec3 vP;
 void main() {
   ivec2 size = textureSize(tHeight, 0);
   vec2 cell = (node.xy + position.xz * node.z) ;
+#ifdef NEAR
+  vec2 k = clamp(cell, uShown.xy * TILE, uShown.zw * TILE - 1.);
+  float y = texelFetch(tHeight, ivec2(k + .5) % size, 0).r;
+#else
   vec2 k = clamp(cell, vec2(0.), vec2(size - 1));
   float y = texelFetch(tHeight, ivec2(k + .5), 0).r;
+#endif
   vP = vec3(uGrid.x + (k.x + .5) * uGrid.z, y - position.y * node.z * uGrid.z * 3., uGrid.y + (k.y + .5) * uGrid.z);
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
 }`;
 
 const fragment = common + /* glsl */ `
 varying vec3 vP;
-uniform sampler2D tShade, tMask;
+uniform sampler2D tShade, tMask, tFarMask;
 uniform highp sampler2D tFar;
+#ifdef NEAR
+uniform sampler2D tMidShade, tMidMask;
+uniform vec2 uMid;
+#endif
 uniform vec4 uGrid, uSize, uHole, uFar;
 uniform vec4 uBlob[2];
 uniform float uLean;
@@ -64,8 +76,13 @@ float ripple(vec2 q) { return ns(q * vec2(.55, .9) + uT * vec2(.5, .8)) + ns(q *
 vec3 water(vec3 p, float m, float light, float dist) {
   vec3 V = normalize(p - uCam);
   vec2 q = p.xz;
-  bool lake = p.y < 437.;
   vec2 uv = (q - uGrid.xy) / uSize.xy;
+  // Urnersee und grosse Bergseen spiegeln die Landschaft
+#ifdef FAR
+  bool lake = p.y < 437.;
+#else
+  bool lake = p.y < 437. || textureLod(tMask, uv, LAKE).a > .8;
+#endif
   float shore = textureLod(tMask, uv, 5.).g;
   float bank = textureLod(tMask, uv, 2.5).g;
   float shallow = 1. - smoothstep(.45, 1., bank);
@@ -139,17 +156,29 @@ vec3 water(vec3 p, float m, float light, float dist) {
 void main() {
   vec2 q = vP.xz;
 #ifndef NEAR
+  // hier liegt das feinere Raster
   if (q.x > uHole.x && q.x < uHole.z && q.y > uHole.y && q.y < uHole.w) discard;
 #endif
   vec2 uv = (q - uGrid.xy) / uSize.xy;
   vec4 sh = texture2D(tShade, uv);
+  vec4 m = texture2D(tMask, uv);
+#ifdef NEAR
+  // gegen den Rand des Fensters ins grobe Raster überblenden
+  vec2 toRim = min(q - uHole.xy, uHole.zw - q);
+  float rough = 1. - smoothstep(0., 700., min(toRim.x, toRim.y));
+  if (rough > 0.) {
+    vec2 um = (q - uGrid.xy) / uMid;
+    sh = mix(sh, texture2D(tMidShade, um), rough);
+    m = mix(m, texture2D(tMidMask, um), rough);
+  }
+#endif
   vec2 nxz = sh.xy * 2. - 1.;
   float up = sqrt(max(0.02, 1. - dot(nxz, nxz)));
   vec3 N = vec3(nxz.x, up, nxz.y);
   float dist = length(vP - uCam);
-  vec4 m = texture2D(tMask, uv);
+#ifndef FAR
+  float ice = texture2D(tFarMask, (q - uFar.xy) / uFar.zw).b * (1. - smoothstep(.2, .5, m.r)), road = m.b, stream = 0., path = 0., inside = 0.;
 #ifdef NEAR
-  float ice = 0., road = m.b, stream = 0., path = 0., inside = 0.;
   if (uDetail.w > .5) {
     // In der Nähe ersetzt die scharfe Wegkarte die grobe Maske
     vec2 du = (q - uDetail.xy) / uDetail.z;
@@ -162,6 +191,7 @@ void main() {
       stream = dt.b * inside;
     }
   }
+#endif
 #else
   float ice = m.b, road = 0., stream = 0., path = 0., inside = 0.;
 #endif
@@ -198,7 +228,7 @@ void main() {
     vec3 a = mix(grass, rock, steep);
     // Schnee und Gletscher
     float snow = smoothstep(2550., 2800., vP.y + (mid - .5) * 500.) * smoothstep(.60, .74, up);
-    snow = max(snow, smoothstep(.4, .6, ice));
+    snow = max(snow, smoothstep(.4, .6, ice + (fine - .5) * .3));
     a = mix(a, vec3(.93, .96, .98), snow);
     // Wald
     float forest = smoothstep(.35, .6, m.r) * (1. - snow);
@@ -238,27 +268,32 @@ class Layer {
   private readonly bounds = new Map<string, [number, number]>();
   private readonly box = new THREE.Box3();
   private count = 0;
+  private readonly hole: THREE.Vector4;
+  private readonly shown?: THREE.Vector4;
 
-  constructor(private readonly grid: Grid, isNear: boolean, world: World) {
+  constructor(private readonly kind: 'NEAR' | 'MID' | 'FAR', private readonly grid: Pick<Grid, 'meta' | 'heightTex' | 'shadeTex' | 'maskTex'>, private readonly coarse: Grid, world: World) {
     this.nodes.setUsage(THREE.DynamicDrawUsage);
     this.geo.setAttribute('node', this.nodes);
-    const { x0, z0, step, w, h } = grid.meta;
-    this.root = CELLS * 2 ** (isNear ? 5 : 4);
-    const farTex = world.far;
-    const hole = world.near;
-    const pad = 25;
+    const { x0, z0, step, w, h } = grid.meta, { near, mid, far } = world, size = kind === 'NEAR' ? [near.size, near.size] : [w, h], pad = 25;
+    this.root = kind === 'NEAR' ? near.tile.cells : CELLS * 16;
     const mat = new THREE.ShaderMaterial({
-      defines: isNear ? { NEAR: '' } : {},
+      defines: { [kind]: '', TILE: near.tile.cells.toFixed(1), LAKE: kind === 'NEAR' ? '4.' : '2.' },
       uniforms: {
         ...shared,
         tHeight: { value: grid.heightTex },
         tShade: { value: grid.shadeTex },
         tMask: { value: grid.maskTex },
-        tFar: { value: farTex.heightTex },
+        tMidShade: { value: mid.shadeTex },
+        tMidMask: { value: mid.maskTex },
+        tFar: { value: far.heightTex },
+        tFarMask: { value: far.maskTex },
         uGrid: { value: new THREE.Vector4(x0, z0, step, 0) },
-        uSize: { value: new THREE.Vector4(w * step, h * step, 0, 0) },
-        uHole: { value: new THREE.Vector4(hole.meta.x0 + pad, hole.meta.z0 + pad, hole.x1 - pad, hole.z1 - pad) },
-        uFar: { value: new THREE.Vector4(farTex.meta.x0, farTex.meta.z0, farTex.meta.w * farTex.meta.step, farTex.meta.h * farTex.meta.step) },
+        uSize: { value: new THREE.Vector4(size[0] * step, size[1] * step, 0, 0) },
+        uMid: { value: new THREE.Vector2(mid.meta.w * mid.meta.step, mid.meta.h * mid.meta.step) },
+        uShown: { value: near.shown },
+        // wo das nächstfeinere Raster liegt; beim feinen Raster sein eigenes Fenster
+        uHole: { value: kind === 'FAR' ? new THREE.Vector4(mid.meta.x0 + pad, mid.meta.z0 + pad, mid.x1 - pad, mid.z1 - pad) : near.hole },
+        uFar: { value: new THREE.Vector4(far.meta.x0, far.meta.z0, far.meta.w * far.meta.step, far.meta.h * far.meta.step) },
       },
       vertexShader: vertex,
       fragmentShader: fragment,
@@ -267,6 +302,8 @@ class Layer {
     this.mesh = new THREE.Mesh(this.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 2; // nach Wald, Häusern und Gras, so wird Verdecktes nicht berechnet
+    if (kind === 'NEAR') this.shown = near.shown;
+    this.hole = mat.uniforms.uHole.value;
   }
 
   /** Tiefster und höchster Punkt einer Kachel, einmal berechnet */
@@ -274,12 +311,13 @@ class Layer {
     const key = `${i},${j},${size}`;
     let r = this.bounds.get(key);
     if (!r) {
-      const { w, h } = this.grid.meta;
-      const s = Math.max(1, size >> 5);
+      // das feine Raster fragt das grobe, das immer vollständig da ist
+      const { w, h, step } = this.coarse.meta, k = this.grid.meta.step / step;
+      const [ci, cj, cs] = [Math.floor(i * k), Math.floor(j * k), Math.ceil(size * k)], s = Math.max(1, cs >> 5);
       let lo = Infinity, hi = -Infinity;
-      for (let b = j; b <= j + size; b += s)
-        for (let a = i; a <= i + size; a += s) {
-          const y = this.grid.heights[Math.min(h - 1, b) * w + Math.min(w - 1, a)];
+      for (let b = cj; b <= cj + cs; b += s)
+        for (let a = ci; a <= ci + cs; a += s) {
+          const y = this.coarse.heights[Math.min(h - 1, b) * w + Math.min(w - 1, a)];
           if (y < lo) lo = y;
           if (y > hi) hi = y;
         }
@@ -295,6 +333,8 @@ class Layer {
     this.box.min.set(x0 + i * step, lo, z0 + j * step);
     this.box.max.set(x0 + Math.min(w, i + size) * step, hi, z0 + Math.min(h, j + size) * step);
     if (!fr.intersectsBox(this.box)) return;
+    const { min, max } = this.box, { hole } = this;
+    if (this.kind !== 'NEAR' && min.x > hole.x && min.z > hole.y && max.x < hole.z && max.z < hole.w) return;
     if (size > CELLS && this.box.distanceToPoint(eye) < size * step * detail) {
       const s = size / 2;
       this.visit(i, j, s, eye, fr, detail);
@@ -307,7 +347,8 @@ class Layer {
   update(eye: THREE.Vector3, fr: THREE.Frustum, detail: number) {
     this.count = 0;
     const { w, h } = this.grid.meta;
-    for (let j = 0; j < h; j += this.root) for (let i = 0; i < w; i += this.root) this.visit(i, j, this.root, eye, fr, detail);
+    const s = this.shown, r = this.root, [i0, j0, i1, j1] = s ? [s.x * r, s.y * r, s.z * r, s.w * r] : [0, 0, w, h];
+    for (let j = j0; j < j1; j += r) for (let i = i0; i < i1; i += r) this.visit(i, j, r, eye, fr, detail);
     this.geo.instanceCount = this.count;
     this.nodes.needsUpdate = true;
   }
@@ -318,7 +359,7 @@ export class Terrain extends THREE.Group {
   constructor(world: World) {
     super();
     world.far.heightTex.magFilter = world.far.heightTex.minFilter = THREE.LinearFilter;
-    this.grids = [new Layer(world.near, true, world), new Layer(world.far, false, world)];
+    this.grids = [new Layer('NEAR', world.near, world.mid, world), new Layer('MID', world.mid, world.mid, world), new Layer('FAR', world.far, world.far, world)];
     for (const l of this.grids) this.add(l.mesh);
   }
   update(eye: THREE.Vector3, fr: THREE.Frustum, detail = 2.2) {

@@ -106,6 +106,12 @@ export class Trees extends THREE.Group {
     super();
   }
 
+  /** Ist das Gelände unter dieser Kachel schon fein geladen? */
+  private ready(i: number, j: number) {
+    const { near } = this.world, x = i * TILE, z = j * TILE;
+    return near.ready(x, z) && near.ready(x + TILE, z) && near.ready(x, z + TILE) && near.ready(x + TILE, z + TILE);
+  }
+
   private build(i: number, j: number): Tile {
     const { near } = this.world;
     const x0 = i * TILE;
@@ -128,15 +134,15 @@ export class Trees extends THREE.Group {
       for (let b = 0; b < TILE; b += step) {
         const x = x0 + a + rnd() * step;
         const z = z0 + b + rnd() * step;
-        if (!near.contains(x, z, 15)) continue;
+        if (!near.box(x, z, 40)) continue;
         const c = near.cover(x, z);
-        if (c[0] > 120 && c[1] < 60 && c[2] < 60 && c[3] < 20) plant(x, z, true);
+        if (c[0] > 120 && c[1] < 60 && c[2] < 60 && c[3] < 20 && !this.world.ice(x, z)) plant(x, z, true);
       }
     // einzelne Bäume und Hecken in den Wiesen
     for (let k = 0; k < 55; k++) {
       const x = x0 + rnd() * TILE;
       const z = z0 + rnd() * TILE;
-      if (!near.contains(x, z, 15) || Math.sin(x * 0.004) * Math.cos(z * 0.005) + rnd() < 0.75) continue;
+      if (!near.box(x, z, 40) || Math.sin(x * 0.004) * Math.cos(z * 0.005) + rnd() < 0.75) continue;
       const c = near.cover(x, z);
       if (c[0] + c[1] + c[2] < 20 && near.height(x, z) < 1500) plant(x, z, false);
     }
@@ -205,7 +211,7 @@ export class Trees extends THREE.Group {
       for (let j = j0; j <= j1; j++) {
         const x = (i + 0.5) * TILE;
         const z = (j + 0.5) * TILE;
-        if (!near.contains(x, z, -TILE / 2)) continue;
+        if (!near.box(x, z, -TILE / 2)) continue;
         const flat = Math.max(0, Math.hypot(x - eye.x, z - eye.z) - TILE * 0.71);
         if (flat > far) continue;
         const key = `${i},${j}`;
@@ -235,13 +241,24 @@ export class Trees extends THREE.Group {
         }
       }
     missing.sort((a, b) => a[0] - b[0]);
-    for (const [, i, j] of missing.slice(0, budget)) this.tiles.set(`${i},${j}`, this.build(i, j));
+    let left = budget, open = 0;
+    for (const [d, i, j] of missing) {
+      if (!this.ready(i, j)) {
+        // weit draussen fehlt das feine Gelände noch, das eilt nicht
+        if (d < 3500) open++;
+        continue;
+      }
+      open++;
+      if (!left) continue;
+      left--;
+      this.tiles.set(`${i},${j}`, this.build(i, j));
+    }
     if (this.tiles.size > 700)
       for (const [k, t] of this.tiles)
         if (this.frame - t.used > 600) {
           for (const b of t.batches) for (const m of b.meshes) { this.remove(m); m.geometry.dispose(); }
           this.tiles.delete(k);
         }
-    return missing.length;
+    return open;
   }
 }

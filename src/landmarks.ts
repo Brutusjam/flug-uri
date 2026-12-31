@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { figureMaterial } from './figure';
 import { random, type V3 } from './mesh';
 import { Sculpt, mixTo, smooth, type P3 } from './sculpt';
-import { SQUARE, type World } from './world';
+import { HOUSE, SQUARE, type World } from './world';
 
 /** Baukasten für Gemäuer: Quader und gemusterte Flächen */
 export class Mason extends Sculpt {
@@ -145,7 +145,7 @@ function chapel() {
   return s.geometry();
 }
 
-const SITES: { x: number; z: number; clear: number; build?: () => THREE.BufferGeometry }[] = [
+export const SITES: { x: number; z: number; clear: number; build?: () => THREE.BufferGeometry }[] = [
   { x: SQUARE.x, z: SQUARE.z, clear: 14 },
   { x: -660.39, z: -3616.42, clear: 21, build: chapel },
 ];
@@ -171,7 +171,7 @@ export class Landmarks extends THREE.Group {
     gl_FragColor`);
       return mat;
     };
-    for (let i = 0; i < H.length; i += 7) {
+    for (let i = 0; i < H.length; i += HOUSE) {
       const site = SITES.find((s) => Math.hypot(s.x - H[i], s.z - H[i + 1]) < 1);
       if (!site) continue;
       const mat = paint();

@@ -118,11 +118,11 @@ export class Flight {
     const ease = (r: number) => 1 - Math.exp(-dt * r);
     this.rise = Math.min(1, this.rise + dt / 2.5);
     let turn = c.turn;
-    // am Gebietsrand sanft zurück zur Mitte
+    // am Gebietsrand sanft zurück
     const { near } = this.world;
     this.atEdge = !near.contains(this.pos.x, this.pos.z, EDGE);
     if (this.atEdge) {
-      const home = Math.atan2((near.meta.x0 + near.x1) / 2 - this.pos.x, -((near.meta.z0 + near.z1) / 2 - this.pos.z));
+      const home = near.inward(this.pos.x, this.pos.z);
       const off = Math.atan2(Math.sin(home - this.yaw), Math.cos(home - this.yaw));
       if (Math.abs(off) > 0.6) turn = Math.sign(off);
     }

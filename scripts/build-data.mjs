@@ -1,5 +1,5 @@
 // Bereitet die swisstopo-Daten für die App auf und schreibt sie nach public/data.
-// Aufruf: npm run data   (lädt beim ersten Mal rund 500 MB, Zwischenstand in .cache)
+// Aufruf: npm run data   (lädt beim ersten Mal gut 1 GB, Zwischenstand in .cache)
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -22,9 +22,16 @@ const NAMES = S3 + 'ch.swisstopo.swissnames3d/swissnames3d_2026/swissnames3d_202
 const BOUNDS = S3 + 'ch.swisstopo.swissboundaries3d/swissboundaries3d_2026-01/swissboundaries3d_2026-01_2056_5728.gpkg.zip';
 const TILES = 'https://vectortiles.geo.admin.ch/tiles/ch.swisstopo.base.vt/v1.0.0';
 
-// Etappe 1: Urnersee bis unteres Reusstal, dazu grobes Umland für den Horizont (LV95)
-const NEAR = { e0: 2684000, n0: 1179000, e1: 2698000, n1: 1207000, step: 5 };
-const FAR = { e0: 2660000, n0: 1144000, e1: 2724000, n1: 1216000, step: 40 };
+// Rahmen des Spielgebiets, geteilt in Kacheln von 512 x 512 Zellen zu 5 m (LV95).
+// Fein gibt es nur Kacheln im Spielgebiet, der ganze Rahmen liegt zusätzlich auf 20 m vor.
+const CELLS = 512, PAD = 8, STEP = 5, SIDE = CELLS * STEP;
+const COLS = 11, ROWS = 22;
+const NEAR = { e0: 2672000, n0: 1207000 - ROWS * SIDE, e1: 2672000 + COLS * SIDE, n1: 1207000, step: STEP };
+const MID = { ...NEAR, step: 20 };
+const FAR = { e0: 2648000, n0: 1128000, e1: 2728000, n1: 1220000, step: 40 };
+// Erste Etappe: Urnersee und unteres Reusstal, ganz enthalten. Dazu der Kanton südlich davon.
+const FIRST = { e0: 2684000, n0: 1179000, e1: 2698000, n1: 1207000 };
+const SOUTH = { e1: 2698000, n1: 1181500, around: 1000 };
 // Ursprung der Spielwelt: x = Ost, z = Süd, y = Meter über Meer
 const ORIGIN = { e: 2690000, n: 1195000 };
 
@@ -58,56 +65,67 @@ function toWGS84(e, n) {
 }
 
 // ---------- Gelände nah: swissALTI3D, 2-m-Kacheln, flächengewichtet auf 5 m gemittelt
-async function fineGrid(area, w, h) {
-  const newest = new Map();
-  const [lon0, lat0] = toWGS84(area.e0 - 500, area.n0 - 500);
-  const [lon1, lat1] = toWGS84(area.e1 + 500, area.n1 + 500);
-  let next = `${S3}api/stac/v1/collections/ch.swisstopo.swissalti3d/items?limit=100&bbox=${[lon0, lat0, lon1, lat1].map((v) => v.toFixed(4))}`;
-  while (next) {
-    const page = await retry(async () => (await fetch(next)).json());
-    for (const f of page.features) {
-      const [, year, tile] = f.id.split('_');
-      const url = Object.values(f.assets).map((a) => a.href).find((u) => /_2_2056_5728\.tif$/.test(u));
-      if (url && !(newest.get(tile)?.year > year)) newest.set(tile, { year, url });
-    }
-    next = page.links.find((l) => l.rel === 'next')?.href;
-  }
-  const grid = new Float32Array(w * h).fill(NaN);
-  const jobs = [];
-  for (let e = area.e0; e < area.e1; e += 1000) for (let n = area.n0; n < area.n1; n += 1000) jobs.push([e, n]);
-  console.log(`swissALTI3D: ${jobs.length} Kacheln`);
-  await Promise.all(
-    Array.from({ length: 8 }, async () => {
-      for (let job; (job = jobs.pop()); ) {
-        const [e, n] = job;
-        const hit = newest.get(`${e / 1000}-${n / 1000}`);
-        if (!hit) throw new Error(`swissALTI3D fehlt für ${e / 1000}-${n / 1000}`);
-        const buf = await retry(async () => {
-          const r = await fetch(hit.url);
-          if (!r.ok) throw new Error(`${hit.url}: ${r.status}`);
-          return r.arrayBuffer();
-        });
-        const img = await (await fromArrayBuffer(buf)).getImage();
-        const [src] = await img.readRasters();
-        // Gewichte einer 5-m-Zelle über den 2-m-Zellen (Muster wiederholt sich alle 10 m)
-        for (let j = 0; j < 200; j++)
-          for (let i = 0; i < 200; i++) {
-            let sum = 0;
-            for (let v = Math.floor(j * 2.5); v < (j + 1) * 2.5; v++)
-              for (let u = Math.floor(i * 2.5); u < (i + 1) * 2.5; u++) {
-                const fw = Math.min(u + 1, (i + 1) * 2.5) - Math.max(u, i * 2.5);
-                const fh = Math.min(v + 1, (j + 1) * 2.5) - Math.max(v, j * 2.5);
-                sum += src[v * 500 + u] * fw * fh;
-              }
-            grid[((area.n1 - n - 1000) / 5 + j) * w + (e - area.e0) / 5 + i] = sum / 6.25;
-          }
+/** Lädt die nötigen Quadratkilometer und legt sie als 200 x 200 Zellen in .cache/km ab */
+async function kilometres(list) {
+  const dir = path.join(CACHE, 'km');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = ([e, n]) => path.join(dir, `${e / 1000}-${n / 1000}.f32`);
+  const jobs = list.filter((k) => !fs.existsSync(file(k)));
+  console.log(`swissALTI3D: ${list.length} Kacheln, ${jobs.length} zu laden`);
+  if (jobs.length) {
+    const newest = new Map();
+    const span = (k) => [Math.min(...jobs.map((j) => j[k])) - 500, Math.max(...jobs.map((j) => j[k])) + 1500];
+    const [e, n] = [span(0), span(1)];
+    const [lon0, lat0] = toWGS84(e[0], n[0]);
+    const [lon1, lat1] = toWGS84(e[1], n[1]);
+    let next = `${S3}api/stac/v1/collections/ch.swisstopo.swissalti3d/items?limit=100&bbox=${[lon0, lat0, lon1, lat1].map((v) => v.toFixed(4))}`;
+    while (next) {
+      const page = await retry(async () => (await fetch(next)).json());
+      for (const f of page.features) {
+        const [, year, tile] = f.id.split('_');
+        const url = Object.values(f.assets).map((a) => a.href).find((u) => /_2_2056_5728\.tif$/.test(u));
+        if (url && !(newest.get(tile)?.year > year)) newest.set(tile, { year, url });
       }
-    }),
-  );
-  let bad = 0;
-  for (const v of grid) if (!(v > 100 && v < 5000)) bad++;
-  if (bad) throw new Error(`${bad} Höhen fehlen`);
-  return grid;
+      next = page.links.find((l) => l.rel === 'next')?.href;
+    }
+    let done = 0;
+    await Promise.all(
+      Array.from({ length: 8 }, async () => {
+        for (let job; (job = jobs.pop()); ) {
+          const hit = newest.get(`${job[0] / 1000}-${job[1] / 1000}`);
+          if (!hit) throw new Error(`swissALTI3D fehlt für ${job.map((v) => v / 1000).join('-')}`);
+          const buf = await retry(async () => {
+            const r = await fetch(hit.url);
+            if (!r.ok) throw new Error(`${hit.url}: ${r.status}`);
+            return r.arrayBuffer();
+          });
+          const img = await (await fromArrayBuffer(buf)).getImage();
+          const [src] = await img.readRasters();
+          const out = new Float32Array(200 * 200);
+          // Gewichte einer 5-m-Zelle über den 2-m-Zellen (Muster wiederholt sich alle 10 m)
+          for (let j = 0; j < 200; j++)
+            for (let i = 0; i < 200; i++) {
+              let sum = 0;
+              for (let v = Math.floor(j * 2.5); v < (j + 1) * 2.5; v++)
+                for (let u = Math.floor(i * 2.5); u < (i + 1) * 2.5; u++) {
+                  const fw = Math.min(u + 1, (i + 1) * 2.5) - Math.max(u, i * 2.5);
+                  const fh = Math.min(v + 1, (j + 1) * 2.5) - Math.max(v, j * 2.5);
+                  sum += src[v * 500 + u] * fw * fh;
+                }
+              out[j * 200 + i] = sum / 6.25;
+            }
+          fs.writeFileSync(file(job), Buffer.from(out.buffer));
+          if (++done % 50 === 0) console.log(`  ${done} geladen`);
+        }
+      }),
+    );
+  }
+  const grid = new Map(list.map((k) => [`${k[0] / 1000}-${k[1] / 1000}`, new Float32Array(new Uint8Array(fs.readFileSync(file(k))).buffer)]));
+  /** Höhe der Zelle i, j, gezählt ab der Ecke des Rahmens */
+  return (i, j) => {
+    const e = NEAR.e0 / STEP + i, n = NEAR.n1 / STEP - 1 - j;
+    return grid.get(`${Math.floor(e / 200)}-${Math.floor(n / 200)}`)?.[(199 - (((n % 200) + 200) % 200)) * 200 + (e % 200)] ?? NaN;
+  };
 }
 
 // ---------- Gelände fern: swissALTIRegio (COG, nur der nötige Ausschnitt)
@@ -118,32 +136,42 @@ async function terrain(name, area, quantum) {
   let grid;
   if (fs.existsSync(raw)) {
     grid = new Float32Array(new Uint8Array(fs.readFileSync(raw)).buffer);
-  } else if (area === NEAR) {
-    grid = await fineGrid(area, w, h);
-    fs.writeFileSync(raw, Buffer.from(grid.buffer));
   } else {
     const tif = await retry(() => fromUrl(DEM));
     const base = await tif.getImage();
     const [ox, oy] = base.getOrigin();
-    let img = base;
+    // Stufen gibt es zu 10 und 40 m; dazwischen wird aus der feineren gemittelt
+    let img = base, res = 10;
     for (let i = 0; i < (await tif.getImageCount()); i++) {
       const cand = await tif.getImage(i);
-      if (Math.round((base.getWidth() * 10) / cand.getWidth()) === area.step) img = cand;
+      const r = Math.round((base.getWidth() * 10) / cand.getWidth());
+      if (r <= area.step && r > res) [img, res] = [cand, r];
     }
-    const x0 = Math.round((area.e0 - ox) / area.step);
-    const y0 = Math.round((oy - area.n1) / area.step);
+    const x0 = Math.round((area.e0 - ox) / res), y0 = Math.round((oy - area.n1) / res), F = area.step / res;
+    if (!Number.isInteger(F)) throw new Error(`Raster ${area.step} m passt nicht zu ${res} m`);
     grid = new Float32Array(w * h);
     const B = 400;
     for (let y = 0; y < h; y += B)
       for (let x = 0; x < w; x += B) {
         const bw = Math.min(B, w - x);
         const bh = Math.min(B, h - y);
-        const [r] = await retry(() => img.readRasters({ window: [x0 + x, y0 + y, x0 + x + bw, y0 + y + bh] }));
-        for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) grid[(y + j) * w + x + i] = r[j * bw + i];
+        const [r] = await retry(() => img.readRasters({ window: [x0 + x * F, y0 + y * F, x0 + (x + bw) * F, y0 + (y + bh) * F] }));
+        for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
+          let sum = 0;
+          for (let b = 0; b < F; b++) for (let a = 0; a < F; a++) sum += r[(j * F + b) * bw * F + i * F + a];
+          grid[(y + j) * w + x + i] = sum / (F * F);
+        }
       }
     fs.writeFileSync(raw, Buffer.from(grid.buffer));
   }
-  // Differenzen zum linken/oberen Nachbarn, danach gzip: klein und schnell zu lesen
+  const gz = zlib.gzipSync(squeeze(grid, w, h, quantum), { level: 9 });
+  fs.writeFileSync(path.join(OUT, `${name}.bin`), gz);
+  console.log(name, w, h, (gz.length / 1e6).toFixed(1) + ' MB');
+  return { w, h, quantum, e0: area.e0, n1: area.n1, step: area.step, grid };
+}
+
+/** Differenzen zum linken/oberen Nachbarn, danach gzip: klein und schnell zu lesen */
+function squeeze(grid, w, h, quantum) {
   const q = Uint16Array.from(grid, (v) => Math.max(0, Math.round(v / quantum)));
   const d = Buffer.alloc(q.length * 2);
   for (let j = 0, k = 0; j < h; j++)
@@ -158,10 +186,7 @@ async function terrain(name, area, quantum) {
       d[k] = zz & 255;
       d[k + q.length] = zz >> 8;
     }
-  const gz = zlib.gzipSync(d, { level: 9 });
-  fs.writeFileSync(path.join(OUT, `${name}.bin`), gz);
-  console.log(name, w, h, (gz.length / 1e6).toFixed(1) + ' MB');
-  return { w, h, quantum, e0: area.e0, n1: area.n1, step: area.step, grid };
+  return d;
 }
 
 // ---------- Vektorkacheln der swisstopo-Basiskarte
@@ -221,7 +246,7 @@ const trace = (g, f, close) => {
   }
 };
 // Maske: Rot = Wald, Grün = Wasser, Blau = Strassen (nah) bzw. Gletscher (fern)
-async function mask(file, area, px, draw) {
+function sheet(area, px, draw) {
   const c = createCanvas((area.e1 - area.e0) / px, (area.n1 - area.n0) / px);
   const g = c.getContext('2d');
   g.fillStyle = '#000';
@@ -239,6 +264,14 @@ async function mask(file, area, px, draw) {
     g.lineWidth = width;
     g.stroke();
   });
+  return c;
+}
+const paint = (area, px, draw) => {
+  const c = sheet(area, px, draw);
+  return c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+};
+async function mask(file, area, px, draw) {
+  const c = sheet(area, px, draw);
   const png = await c.encode('png');
   fs.writeFileSync(path.join(OUT, file), png);
   console.log(file, c.width, c.height, (png.length / 1e6).toFixed(1) + ' MB');
@@ -258,7 +291,7 @@ function ways(features) {
     if (kind === undefined) continue;
     for (const ring of f.rings) {
       const p = ring.map(([e, n]) => [Math.round((e - ORIGIN.e) * 10), Math.round((ORIGIN.n - n) * 10)]);
-      const inside = p.some(([x, z]) => x > (NEAR.e0 - ORIGIN.e) * 10 && x < (NEAR.e1 - ORIGIN.e) * 10 && z > (ORIGIN.n - NEAR.n1) * 10 && z < (ORIGIN.n - NEAR.n0) * 10);
+      const inside = p.some(([x, z]) => region(ORIGIN.e + x / 10, ORIGIN.n - z / 10) > -300);
       if (!inside || p.length < 2) continue;
       const slim = [p[0]];
       for (const q of p.slice(1)) if (Math.hypot(q[0] - slim.at(-1)[0], q[1] - slim.at(-1)[1]) > 25 || q === p.at(-1)) slim.push(q);
@@ -303,11 +336,15 @@ function buildings(features) {
       best.a += Math.PI / 2;
     }
     const { e, n } = best;
-    if (e < NEAR.e0 + 20 || e > NEAR.e1 - 20 || n < NEAR.n0 + 20 || n > NEAR.n1 - 20) continue;
+    if (region(e, n) < 20) continue;
     const key = `${Math.round(e / 6)},${Math.round(n / 6)}`; // doppelte Häuser an Kachelrändern
     if (seen.has(key)) continue;
     seen.add(key);
-    rows.push([e - ORIGIN.e, ORIGIN.n - n, best.w, best.d, Math.max(5, f.h ?? 6), best.a, f.cls === 'place_of_worship' ? 1 : 0]);
+    // Boden in der Mitte und an der tiefsten Ecke (das Haus wird in der App etwas grösser gezeichnet)
+    const x = e - ORIGIN.e, z = ORIGIN.n - n, w = best.w * 1.12, d = best.d * 1.12, ground = height(x, z);
+    let low = ground;
+    for (const u of [-0.5, 0.5]) for (const v of [-0.5, 0.5]) low = Math.min(low, height(x + Math.cos(best.a) * u * w + Math.sin(best.a) * v * d, z - Math.sin(best.a) * u * w + Math.cos(best.a) * v * d));
+    rows.push([x, z, best.w, best.d, Math.max(5, f.h ?? 6), best.a, f.cls === 'place_of_worship' ? 1 : 0, ground, low]);
   }
   fs.writeFileSync(path.join(OUT, 'houses.bin'), zlib.gzipSync(Buffer.from(Float32Array.from(rows.flat()).buffer), { level: 9 }));
   console.log('Häuser', rows.length);
@@ -364,6 +401,7 @@ function readCsv(file) {
 }
 function places(dir, inUri) {
   const inBox = (p, a, m = 0) => p.e > a.e0 + m && p.e < a.e1 - m && p.no > a.n0 + m && p.no < a.n1 - m;
+  const inRegion = (p) => region(p.e, p.no) > 0;
   const pkt = readCsv(path.join(dir, 'swissNAMES3D_PKT.csv')).filter((p) => inBox(p, FAR, 2000));
   const ply = readCsv(path.join(dir, 'swissNAMES3D_PLY.csv')).filter((p) => inBox(p, FAR, 2000));
   const out = [];
@@ -372,7 +410,7 @@ function places(dir, inUri) {
     if (out.some((q) => q.k === kind && q.n === p.n.replace(/ UR$/, '') && Math.hypot(q.x + ORIGIN.e - p.e, ORIGIN.n - q.z - p.no) < 1500)) return;
     const uri = inUri(p.e, p.no);
     const y = kind === 'peak' ? p.h || p.z : p.z;
-    out.push({ n: p.n.replace(/ UR$/, ''), k: kind, x: Math.round(p.e - ORIGIN.e), z: Math.round(ORIGIN.n - p.no), y: Math.round(y), see: Math.round(see), ...(find && uri && inBox(p, NEAR, 300) ? { find: 1 } : {}) });
+    out.push({ n: p.n.replace(/ UR$/, ''), k: kind, x: Math.round(p.e - ORIGIN.e), z: Math.round(ORIGIN.n - p.no), y: Math.round(y), see: Math.round(see), ...(find && (uri || p.o === 'Strassenpass') && region(p.e, p.no) > 300 ? { find: 1 } : {}) });
   };
   // Gipfel nach Eigenständigkeit: Abstand zum nächsten höheren benannten Gipfel
   const peaks = pkt.filter((p) => /^(Alpiner Gipfel|Hauptgipfel|Gipfel)$/.test(p.o));
@@ -380,26 +418,30 @@ function places(dir, inUri) {
     const top = p.h || p.z;
     let iso = 20000;
     for (const q of peaks) if (q !== p && (q.h || q.z) > top) iso = Math.min(iso, Math.hypot(q.e - p.e, q.no - p.no));
-    const near = inBox(p, NEAR);
+    const near = inRegion(p);
     if (!near && iso < 2200) continue;
     add(p, 'peak', Math.min(26000, Math.max(1800, iso * (near ? 5 : 6))), iso > 700);
   }
   const POP = { "10'000 bis 49'999": 14000, "2'000 bis 9'999": 11000, "1'000 bis 1'999": 9000, '100 bis 999': 6500, '50 bis 99': 3000, '20 bis 49': 2200 };
+  // Die bekannten Passstrassen liegen auf der Kantonsgrenze und sollen trotzdem weit herum sichtbar und entdeckbar sein
+  for (const p of pkt) if (p.o === 'Strassenpass' && (inRegion(p) || p.n === 'Gotthardpass') && !/^(Passo|Pass) /.test(p.n)) add(p, 'pass', 9000, true);
   for (const p of pkt) {
-    if (p.o === 'Ort' && POP[p.pop] && inBox(p, NEAR)) add(p, 'ort', POP[p.pop], POP[p.pop] >= 6500);
-    if (p.o === 'Ort' && p.pop === '< 20' && inBox(p, NEAR)) add(p, 'weiler', 1300, false);
-    if (p.o === 'Pass' && inBox(p, NEAR)) add(p, 'pass', 3500, true);
+    if (p.o === 'Ort' && POP[p.pop] && inRegion(p)) add(p, 'ort', POP[p.pop], POP[p.pop] >= 6500);
+    if (p.o === 'Ort' && p.pop === '< 20' && inRegion(p)) add(p, 'weiler', 1300, false);
+    if (p.o === 'Pass' && inRegion(p) && !/^(Passo del San|Pass Alpsu|Pass dal Furca)/.test(p.n)) add(p, 'pass', 3500, true);
   }
   // Die CSV nennt keine Talgrösse, darum sind die grösseren Täler hier von Hand gewählt
-  const MAIN_VALLEYS = new Set(['Erstfeldertal', 'Grosstal', 'Chlital', 'Riedertal', 'Gitschital', 'Gruontal', 'Brunnital', 'Choltal', 'Schächental']);
+  const MAIN_VALLEYS = new Set(['Erstfeldertal', 'Grosstal', 'Chlital', 'Riedertal', 'Gitschital', 'Gruontal', 'Brunnital', 'Choltal', 'Schächental', 'Meiental', 'Göschenertal', 'Voralp', 'Chelenalptal', 'Fellital', 'Unteralp', 'Witenwasseren', 'Gorneren']);
   for (const p of ply) {
-    if (!inBox(p, NEAR)) continue;
+    if (!inRegion(p)) continue;
     if (/^(Tal|Haupttal)$/.test(p.o)) add(p, 'tal', MAIN_VALLEYS.has(p.n) ? 7000 : 1800, MAIN_VALLEYS.has(p.n));
     if (/^(See|Seeteil)$/.test(p.o)) add(p, 'see', p.o === 'Seeteil' ? 9000 : 3500, true);
     if (p.o === 'Gletscher') add(p, 'gletscher', 5000, false);
   }
   // Als Tal führt swissNAMES3D das Reusstal nicht, darum Name und Punkt von Hand
   add({ n: 'Reusstal', o: 'Tal', e: 2691300, no: 1191300, z: 450 }, 'tal', 12000, true);
+  add({ n: 'Urserental', o: 'Tal', e: 2685800, no: 1164600, z: 1450 }, 'tal', 12000, true);
+  add({ n: 'Schöllenen', o: 'Tal', e: 2688050, no: 1167700, z: 1300 }, 'tal', 7000, true);
   const ruetli = pkt.find((p) => p.n === 'Rütli' && Math.hypot(p.e - 2687815, p.no - 1202660) < 50);
   if (ruetli) add(ruetli, 'ort', 6500, true);
   return out;
@@ -417,36 +459,123 @@ async function unzip(url, name) {
   return dir;
 }
 
-const near = await terrain('near', NEAR, 0.1);
+// ---------- Spielgebiet: Abstand zum Rand in Metern, innen positiv
+const boundsDir = await unzip(BOUNDS, 'bounds');
+const inUri = cantonUri(path.join(boundsDir, fs.readdirSync(boundsDir).find((f) => f.endsWith('.gpkg'))));
+const RASTER = 80, RW = (NEAR.e1 - NEAR.e0) / RASTER, RH = (NEAR.n1 - NEAR.n0) / RASTER;
+function outline() {
+  const at = (i, j) => [NEAR.e0 + (i + 0.5) * RASTER, NEAR.n1 - (j + 0.5) * RASTER];
+  /** Abstand jeder Zelle zur nächsten Zelle mit dem anderen Wert */
+  const signed = (inside) => {
+    const rim = [];
+    for (let j = 0; j < RH; j++) for (let i = 0; i < RW; i++) {
+      const v = inside[j * RW + i];
+      if ((i && inside[j * RW + i - 1] !== v) || (i < RW - 1 && inside[j * RW + i + 1] !== v) || (j && inside[(j - 1) * RW + i] !== v) || (j < RH - 1 && inside[(j + 1) * RW + i] !== v)) rim.push([i, j, v]);
+    }
+    return Float32Array.from(inside, (v, k) => {
+      const i = k % RW, j = (k / RW) | 0;
+      let best = v ? Math.min(i + 1, j + 1, RW - i, RH - j) : Infinity;
+      for (const [a, b, w] of rim) if (w !== v) best = Math.min(best, Math.hypot(a - i, b - j));
+      return (v ? best - 0.5 : 0.5 - best) * RASTER;
+    });
+  };
+  const cells = Array.from({ length: RW * RH }, (_, k) => at(k % RW, (k / RW) | 0));
+  const uri = signed(cells.map(([e, n]) => +inUri(e, n)));
+  const inFirst = ([e, n]) => e > FIRST.e0 && e < FIRST.e1 && n > FIRST.n0 && n < FIRST.n1;
+  return signed(cells.map((c, k) => +(inFirst(c) || (uri[k] > -SOUTH.around && c[0] < SOUTH.e1 && c[1] < SOUTH.n1))));
+}
+const reach = outline();
+/** Abstand zum Rand des Spielgebiets in Metern, aussen negativ */
+const region = (e, n) => {
+  const i = Math.floor((e - NEAR.e0) / RASTER), j = Math.floor((NEAR.n1 - n) / RASTER);
+  return i < 0 || j < 0 || i >= RW || j >= RH ? -9999 : reach[j * RW + i];
+};
+fs.writeFileSync(path.join(OUT, 'region.bin'), zlib.gzipSync(Buffer.from(Int8Array.from(reach, (v) => Math.max(-127, Math.min(127, Math.round(v / 40)))).buffer), { level: 9 }));
+
+const wanted = [];
+for (let j = 0; j < ROWS; j++)
+  for (let i = 0; i < COLS; i++) {
+    let best = -Infinity;
+    for (let b = 0; b < SIDE; b += RASTER) for (let a = 0; a < SIDE; a += RASTER) best = Math.max(best, region(NEAR.e0 + i * SIDE + a + 1, NEAR.n1 - j * SIDE - b - 1));
+    if (best > -200) wanted.push([i, j]);
+  }
+console.log('Kacheln', wanted.length, 'von', COLS * ROWS);
+const km = new Map();
+for (const [i, j] of wanted) {
+  const m = PAD * STEP, e0 = NEAR.e0 + i * SIDE - m, n1 = NEAR.n1 - j * SIDE + m;
+  for (let e = Math.floor(e0 / 1000) * 1000; e < e0 + SIDE + 2 * m; e += 1000) for (let n = Math.floor((n1 - SIDE - 2 * m) / 1000) * 1000; n < n1; n += 1000) km.set(`${e},${n}`, [e, n]);
+}
+const cell = await kilometres([...km.values()]);
+/** Höhe wie in der App, auf denselben Dreiecken */
+const height = (x, z) => {
+  const u = (x + ORIGIN.e - NEAR.e0) / STEP - 0.5, v = (z + NEAR.n1 - ORIGIN.n) / STEP - 0.5, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+  const right = cell(i + 1, j), below = cell(i, j + 1);
+  if (a + b <= 1) { const c = cell(i, j); return c + a * (right - c) + b * (below - c); }
+  const c = cell(i + 1, j + 1);
+  return c + (1 - a) * (below - c) + (1 - b) * (right - c);
+};
+
+const mid = await terrain('mid', MID, 0.2);
 const far = await terrain('far', FAR, 0.5);
 const v14 = await tiles(14, NEAR, ['landcover', 'water', 'waterway', 'building', 'transportation']);
 const v10 = await tiles(10, FAR, ['landcover', 'water']);
-await mask('near-mask.png', NEAR, 5, (fill, line) => {
-  for (const f of v14) {
+for (const f of v14) {
+  f.box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const r of f.rings) for (const [e, n] of r) f.box = [Math.min(f.box[0], e), Math.min(f.box[1], n), Math.max(f.box[2], e), Math.max(f.box[3], n)];
+}
+/** Wald rot, Wasser samt Bächen grün, Strassen blau */
+const cover = (list) => (fill, line) => {
+  for (const f of list) {
     if (f.id === 'landcover' && f.cls === 'wood' && /^(forest|loose_forest)$/.test(f.sub)) fill(f, '#f00');
     else if (f.id === 'water' && f.cls !== 'pool') fill(f, '#0f0');
     else if (f.id === 'waterway' && f.type === 2 && /^(river|stream)$/.test(f.cls)) line(f, '#0f0', f.cls === 'river' ? 16 : 4);
     else if (f.id === 'transportation' && f.type === 2 && ROADS[f.cls]) line(f, '#00f', ROADS[f.cls]);
   }
-});
-await mask('far-mask.png', FAR, 20, (fill) => {
+};
+/** Begehbarkeit: Seen und breite Flüsse, ohne Bäche */
+const solid = (list) => (fill, line) => {
+  for (const f of list) {
+    if (f.id === 'water' && f.cls !== 'pool') fill(f, '#0f0');
+    else if (f.id === 'waterway' && f.type === 2 && f.cls === 'river') line(f, '#0f0', 10);
+  }
+};
+await mask('mid-mask.png', MID, 20, cover(v14));
+await mask('mid-water.png', MID, 20, solid(v14));
+await mask('far-mask.png', FAR, 40, (fill) => {
   for (const f of v10) {
     if (f.id === 'water') fill(f, '#0f0');
     else if (f.sub === 'forest') fill(f, '#f00');
     else if (f.cls === 'ice') fill(f, '#00f');
   }
 });
-// Begehbarkeit: Seen und breite Flüsse, ohne Bäche
-await mask('near-water.png', NEAR, 5, (fill, line) => {
-  for (const f of v14) {
-    if (f.id === 'water' && f.cls !== 'pool') fill(f, '#0f0');
-    else if (f.id === 'waterway' && f.type === 2 && f.cls === 'river') line(f, '#0f0', 10);
+
+// ---------- Feine Kacheln: Höhen mit Rand, danach die vier Ebenen der Bodenbedeckung
+fs.rmSync(path.join(OUT, 'k'), { recursive: true, force: true });
+fs.mkdirSync(path.join(OUT, 'k'), { recursive: true });
+let bytes = 0;
+for (const [i, j] of wanted) {
+  const W = CELLS + 2 * PAD, H = new Float32Array(W * W);
+  for (let b = 0; b < W; b++) for (let a = 0; a < W; a++) H[b * W + a] = cell(i * CELLS + a - PAD, j * CELLS + b - PAD);
+  const bad = H.findIndex((v) => !(v > 100 && v < 5000));
+  if (bad >= 0) throw new Error(`Höhe fehlt in Kachel ${i}/${j}`);
+  const area = { e0: NEAR.e0 + i * SIDE, n1: NEAR.n1 - j * SIDE };
+  area.e1 = area.e0 + SIDE;
+  area.n0 = area.n1 - SIDE;
+  const list = v14.filter(({ box: b }) => b[2] > area.e0 - 20 && b[0] < area.e1 + 20 && b[3] > area.n0 - 20 && b[1] < area.n1 + 20);
+  const planes = Buffer.alloc(CELLS * CELLS * 4);
+  const ground = paint(area, STEP, cover(list)), deep = paint(area, STEP, solid(list));
+  for (let k = 0; k < CELLS * CELLS; k++) {
+    for (let c = 0; c < 3; c++) planes[c * CELLS * CELLS + k] = ground[k * 4 + c];
+    planes[3 * CELLS * CELLS + k] = deep[k * 4 + 1];
   }
-});
+  const gz = zlib.gzipSync(Buffer.concat([squeeze(H, W, W, 0.1), planes]), { level: 9 });
+  bytes += gz.length;
+  fs.writeFileSync(path.join(OUT, 'k', `${i}-${j}.bin`), gz);
+}
+console.log('Feine Kacheln', (bytes / 1e6).toFixed(1) + ' MB');
 ways(v14);
 buildings(v14);
-const boundsDir = await unzip(BOUNDS, 'bounds');
-const list = places(await unzip(NAMES, 'names'), cantonUri(path.join(boundsDir, fs.readdirSync(boundsDir).find((f) => f.endsWith('.gpkg')))));
+const list = places(await unzip(NAMES, 'names'), inUri);
 const strip = ({ grid, ...m }) => ({ ...m, x0: m.e0 - ORIGIN.e, z0: ORIGIN.n - m.n1 });
-fs.writeFileSync(path.join(OUT, 'world.json'), JSON.stringify({ origin: ORIGIN, near: strip(near), far: strip(far), places: list }));
+fs.writeFileSync(path.join(OUT, 'world.json'), JSON.stringify({ origin: ORIGIN, mid: strip(mid), far: strip(far), tiles: { cells: CELLS, pad: PAD, step: STEP, cols: COLS, rows: ROWS, list: wanted.map(([i, j]) => j * COLS + i) }, region: { step: RASTER, w: RW, h: RH }, places: list }));
 console.log('Namen', list.length, 'davon entdeckbar', list.filter((p) => p.find).length);
