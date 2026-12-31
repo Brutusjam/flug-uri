@@ -129,10 +129,10 @@ export class Chart {
       const p = route[Math.floor(route.length / 2)];
       text('Geplante Route', X(p.x), Z(p.z) - 26, "800 34px 'Alegreya Sans'", '#ffc94a', true);
     }
-    // Orte zuerst, dann Seen, Gipfel und Täler; was keinen Platz hat, bleibt weg
-    const RANK = { ort: 0, see: 1, peak: 2, pass: 3, tal: 4, weiler: 9, gletscher: 9 };
+    // Orte zuerst, dann Seen, Gipfel, Alpen und Täler; was keinen Platz hat, bleibt weg
+    const RANK = { ort: 0, see: 1, peak: 2, alp: 3, pass: 4, tal: 5 };
     const rank = (p: Place) => (p.k === 'pass' && p.see > 5000 ? 0.5 : RANK[p.k]);
-    const tags = this.labels.tags.filter(({ place: p }) => p.find && (RANK[p.k] < 9 || names.includes(p.n)) && world.near.contains(p.x, p.z, 100)).sort((a, b) => +names.includes(b.place.n) - +names.includes(a.place.n) || rank(a.place) - rank(b.place) || b.place.y - a.place.y);
+    const tags = this.labels.tags.filter(({ place: p }) => p.find && p.n !== this.labels.secret && world.near.contains(p.x, p.z, 100)).sort((a, b) => +names.includes(b.place.n) - +names.includes(a.place.n) || rank(a.place) - rank(b.place) || b.place.y - a.place.y);
     for (const { place: p, found } of tags) {
       const x = X(p.x), y = Z(p.z), gold = found ? '#ffc94a' : '#fffdf2';
       if (p.k === 'peak') {
@@ -142,7 +142,8 @@ export class Chart {
         g.lineWidth = 4;
         g.stroke();
         g.fill();
-      } else if (p.k === 'ort') text(p.n, x, y + 8, "800 31px 'Alegreya Sans'", gold);
+      } else if (p.k === 'alp') text(p.n, x, y + 8, "700 25px 'Alegreya Sans'", gold);
+      else if (p.k === 'ort') text(p.n, x, y + 8, "800 31px 'Alegreya Sans'", gold);
       else text(p.n, x, y + 8, "italic 600 29px 'Alegreya'", gold);
     }
     g.save();

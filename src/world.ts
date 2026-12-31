@@ -4,7 +4,7 @@ import type { GridJob, GridMeta, GridResult } from './terrain.worker';
 import { Near, type RegionMeta, type TileMeta } from './near';
 import type { TileData } from './tile.worker';
 
-export type Kind = 'peak' | 'ort' | 'weiler' | 'tal' | 'see' | 'pass' | 'gletscher';
+export type Kind = 'peak' | 'ort' | 'alp' | 'tal' | 'see' | 'pass';
 export interface Place { n: string; k: Kind; x: number; y: number; z: number; see: number; find?: 1 }
 
 /** Nachmittagssonne aus Westen */
@@ -125,9 +125,9 @@ function level({ cells, pad, step }: TileMeta, x0: number, z0: number, { heights
       if (onSquare(x0 + (i - pad + 0.5) * step, z0 + (j - pad + 0.5) * step, 6)) heights[j * W + i] = SQUARE.level;
 }
 
-/** Tiergruppen: Art, Ort, Landeplatz. Wanderer: Ort, Landeplatz, Ziel an der Sonne. Vorab gesucht mit `survey.ts`. */
 /** Käserei: Name, Platz vor dem Haus, Richtung weg vom Haus (0 = Norden), Landeplatz, Hausmitte */
 export type Dairy = [string, number, number, number, number, number, number, number];
+/** Tiergruppen: Art, Ort, Landeplatz. Wanderer: Ort, Landeplatz, Ziel an der Sonne. Vorab gesucht mit `survey.ts`. */
 export interface Sites { alps: Dairy[]; dairies: Dairy[]; herds: [number, number, number, number, number][]; lost: [number, number, number, number, number, number][] }
 /** Zahlen je Haus: x, z, Breite, Tiefe, Höhe, Drehung, Kirche, Boden, tiefste Ecke */
 export const HOUSE = 9;
@@ -193,5 +193,8 @@ export async function loadWorld(progress: (done: number) => void): Promise<World
   ]);
   const rough = new Grid(info.mid, mid.heights, mid.shade, mm, mw);
   const near = new Near(info.tiles, rough, sides, info.region, new Int8Array(rim), url, (x0, z0, t) => level(info.tiles, x0, z0, t));
-  return new World(near, rough, new Grid(info.far, far.heights, far.shade, fm), info.places, new Float32Array(houses), new Int32Array(ways), monument, sites as Sites);
+  // Die Alpen mit Käserei stehen auch als Orte in der Landschaft
+  const { places } = info;
+  for (const [n, , , , , , x, z] of (sites as Sites).alps) if (!places.some((p) => p.n === n && Math.hypot(p.x - x, p.z - z) < 4000)) places.push({ n, k: 'alp', x, z, y: Math.round(rough.height(x, z)), see: 3500, find: 1 });
+  return new World(near, rough, new Grid(info.far, far.heights, far.shade, fm), places, new Float32Array(houses), new Int32Array(ways), monument, sites as Sites);
 }
