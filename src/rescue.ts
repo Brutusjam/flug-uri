@@ -17,6 +17,12 @@ const HEAR = 2000;
 /** So nah muss man sein, um das Kind auf dem Wasser zu sehen */
 const SIGHT = 520;
 
+/** Nur der Urnersee: vom Reussdelta bis zur Linie Treib–Brunnen, ohne die Arme Richtung Gersau und Beckenried */
+const urnersee = (x: number, z: number) => {
+  const e = x + 2690000, n = 1195000 - z;
+  return n < 1204750 + (e - 2687500) * 0.42 && (n < 1203000 || e > 2687400);
+};
+
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
@@ -110,7 +116,7 @@ export class Rescue extends THREE.Group {
     for (let x = mid.meta.x0 + 900; x < mid.x1 - 900; x += 130)
       for (let z = mid.meta.z0 + 900; z < 900; z += 130) {
         const ok = (px: number, pz: number) => mid.cover(px, pz)[3] > 200 && Math.abs(mid.height(px, pz) - 434) < 2.5;
-        let all = world.near.contains(x, z, 900) && ok(x, z);
+        let all = urnersee(x, z) && world.near.contains(x, z, 900) && ok(x, z);
         for (let i = 0; i < 12 && all; i++) all = ok(x + Math.cos(i * 0.524) * 110, z + Math.sin(i * 0.524) * 110);
         if (all) this.spots.push(new THREE.Vector2(x, z));
       }
