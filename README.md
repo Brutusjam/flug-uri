@@ -78,7 +78,7 @@ Die App passt die Auflösung laufend an die Rechenleistung an. Genügt das nicht
 
 ## Töne
 
-Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `hilfe.mp3`, `pickup.mp3` und `absetzen.mp3` aus `public/ton`. Fehlt eine Datei, ersetzt sie ein im Browser erzeugtes Geräusch. Alle übrigen Töne entstehen im Browser.
+Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `hilfe.mp3`, `pickup.mp3` und `absetzen.mp3` aus `public/ton`. Bei den Wanderern im Nebel ruft die Spielfigur mit `hallo.mp3`, die Gruppe mit `wanderer.mp3`. Auf der Alp läuft `glocken.mp3` als Schleife, laut und deutlich in der Nähe, leise und dumpf aus der Ferne. Fehlt eine Datei, ersetzt sie ein im Browser erzeugtes Geräusch. Alle übrigen Töne entstehen im Browser.
 
 ## Entwicklung
 

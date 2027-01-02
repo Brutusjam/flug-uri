@@ -1,9 +1,12 @@
-type Clip = 'hilfe' | 'pickup' | 'absetzen';
-const CLIPS: Clip[] = ['hilfe', 'pickup', 'absetzen'];
+type Clip = 'hilfe' | 'pickup' | 'absetzen' | 'glocken' | 'hallo' | 'wanderer';
+const CLIPS: Clip[] = ['hilfe', 'pickup', 'absetzen', 'glocken', 'hallo', 'wanderer'];
+/** Die Aufnahme der Kuhglocken hat vorn und hinten 0,1 s Zugabe, dazwischen läuft sie nahtlos im Kreis */
+const LOOP = [0.1, 40.1];
 
 /**
  * Geräusche werden im Browser erzeugt. Liegen in `public/ton` Aufnahmen
- * (hilfe.mp3, pickup.mp3, absetzen.mp3), ersetzen sie Hilferuf, Aufnehmen und Absetzen.
+ * (hilfe.mp3, pickup.mp3, absetzen.mp3, glocken.mp3, hallo.mp3, wanderer.mp3), ersetzen
+ * sie Hilferuf, Aufnehmen, Absetzen, Kuhglocken und die Rufe der Spielfigur und der Wanderer.
  */
 export class Sound {
   private ctx?: AudioContext;
@@ -12,6 +15,7 @@ export class Sound {
   private loud = 1;
   private readonly clips = new Map<Clip, AudioBuffer>();
   private air?: { rain: GainNode; wind: GainNode; tone: BiquadFilterNode };
+  private herd?: { level: GainNode; side: StereoPannerNode; tone: BiquadFilterNode };
   private voice?: { source: AudioBufferSourceNode; level: GainNode };
 
   /** Browser erlauben Ton erst nach einem Klick oder Tastendruck. */
@@ -106,8 +110,17 @@ export class Sound {
   click() { this.play(click); }
   /** Gefunden */
   found() { this.play(chime, 0.8); }
-  /** «Hallo!» mit Echo; `high`: Tonhöhe, `dull`: 0 nah und klar, 1 fern und dumpf */
-  hallo(volume: number, pan: number, high: number, dull = 0) { this.play((c, to, t) => hallo(c, to, t, high, dull), volume, pan); }
+  /** Die Spielfigur ruft nach den Wanderern. Gibt zurück, wie viele Sekunden der Ruf dauert. */
+  hallo() {
+    const clip = this.clips.get('hallo');
+    this.play((c, to, t) => (clip ? shout(c, to, t, clip, 0) : hallo(c, to, t, 1.5, 0)), clip ? 0.7 : 0.55);
+    return clip?.duration ?? 1;
+  }
+  /** Ruf der Wanderer mit Echo; `dull`: 0 nah und klar, 1 fern und dumpf */
+  lost(volume: number, pan: number, dull: number) {
+    const clip = this.clips.get('wanderer'), high = Math.random() < 0.5 ? 1 : 0.72;
+    this.play((c, to, t) => (clip ? shout(c, to, t, clip, dull) : hallo(c, to, t, high, dull)), volume, pan);
+  }
   /** Murmeltier: ein langer Pfiff vor dem Adler, sonst mehrere kurze */
   marmot(long: boolean, volume: number) { this.play((c, to, t) => marmot(c, to, t, long), volume); }
   /** Warnpfiff aus der Ferne, je nach Tierart */
@@ -125,8 +138,30 @@ export class Sound {
   }
   /** Donner, `delay` Sekunden nach dem Blitz */
   thunder(delay: number, volume: number) { this.play((c, to, t) => thunder(c, to, t + delay), volume); }
-  /** Kuhglocken einer Herde; `dull`: 0 nah und klar, 1 fern und dumpf */
-  bells(volume: number, pan: number, dull: number) { this.play((c, to, t) => bells(c, to, t, dull), volume, pan); }
+  /** Ein erzeugtes Geläut, nur solange die Aufnahme fehlt; `dull`: 0 nah und klar, 1 fern und dumpf */
+  bells(volume: number, pan: number, dull: number) { if (!this.clips.has('glocken')) this.play((c, to, t) => bells(c, to, t, dull), volume, pan); }
+  /** Kuhglocken als Aufnahme: läuft durch, Lautstärke und Richtung folgen laufend; 0 = still */
+  graze(volume: number, pan: number, dull: number) {
+    const { ctx, out } = this, buffer = this.clips.get('glocken');
+    if (!ctx || !out || !buffer || (!this.herd && volume <= 0.003)) return;
+    if (!this.herd) {
+      const source = ctx.createBufferSource(), level = ctx.createGain(), side = ctx.createStereoPanner(), tone = ctx.createBiquadFilter();
+      source.buffer = buffer;
+      source.loop = true;
+      [source.loopStart, source.loopEnd] = LOOP;
+      tone.type = 'lowpass';
+      tone.frequency.value = 9000 - dull * 7000;
+      level.gain.value = 0;
+      side.pan.value = pan;
+      source.connect(tone).connect(level).connect(side).connect(out);
+      source.start(0, LOOP[0] + Math.random() * 39);
+      this.herd = { level, side, tone };
+    }
+    const { level, side, tone } = this.herd, t = ctx.currentTime;
+    level.gain.setTargetAtTime(volume, t, 0.35);
+    side.pan.setTargetAtTime(pan, t, 0.12);
+    tone.frequency.setTargetAtTime(9000 - dull * 7000, t, 0.3);
+  }
   /** Milchkanne auf Holz */
   churn() { this.play(churn, 0.8); }
   horn(volume: number, pan: number) { this.play(horn, volume, pan); }
@@ -208,6 +243,19 @@ export function cry(c: BaseAudioContext, to: AudioNode, t: number) {
   breath.connect(hiss).connect(air).connect(to);
   breath.start(t);
   for (const o of [voice, wobble]) { o.start(t); o.stop(t + 1.25); }
+}
+
+/** Aufgenommener Ruf: aus der Ferne dumpfer, dazu ein Echo vom Berg */
+function shout(c: BaseAudioContext, to: AudioNode, t: number, clip: AudioBuffer, dull: number) {
+  const source = c.createBufferSource(), mix = c.createBiquadFilter(), echo = c.createDelay(1), back = c.createGain();
+  source.buffer = clip;
+  mix.type = 'lowpass';
+  mix.frequency.value = 9000 - 7200 * dull;
+  echo.delayTime.value = 0.42;
+  back.gain.value = 0.1 + 0.2 * dull;
+  source.connect(mix).connect(to);
+  mix.connect(echo).connect(back).connect(to);
+  source.start(t);
 }
 
 /** «Hal-lo»: Hauch, dann A und O mit steigender Stimme, dazu ein Echo vom Berg */
