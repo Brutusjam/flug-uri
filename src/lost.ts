@@ -241,10 +241,11 @@ void main() { float r = length(vP); if (r > 1.) discard; float halo = pow(1. - r
     if (!this.offer[1]) return;
     if (!this.searching) return this.onAgain();
     if (this.hush > 0) return;
-    this.hush = 3.2;
-    this.answer = 1.3;
-    this.nobody = 3;
-    this.sound.hallo(0.55, 0, 1.5);
+    // die Antwort kommt erst, wenn der eigene Ruf verklungen ist
+    this.answer = this.sound.hallo() + 0.3;
+    this.hush = this.answer + 3.4;
+    this.nobody = this.answer + 1.7;
+    this.nextCall = Math.max(this.nextCall, this.answer + 6);
   }
 
   // ---------- Ablauf
@@ -259,7 +260,7 @@ void main() { float r = length(vP); if (r > 1.) discard; float halo = pow(1. - r
   private shout() {
     const p = this.hikers[0].position, { hero } = this, d = this.far;
     const foot = this.journey.onFoot;
-    this.sound.hallo(...this.ear(p, foot ? HEAR + 60 : AIR + 150), Math.random() < 0.5 ? 1 : 0.72, Math.min(1, d / 300));
+    this.sound.lost(...this.ear(p, foot ? HEAR + 60 : AIR + 150), Math.min(1, d / 300));
     if (d > (foot ? HEAR : AIR) * (this.trace ? 1 : patience(this.time))) return;
     this.nobody = 0;
     this.echo.ring(hero, p, foot ? 0.3 * Math.max(0, Math.min(1, (d - 25) / 130)) : 0.35);
@@ -386,7 +387,6 @@ void main() { float r = length(vP); if (r > 1.) discard; float halo = pow(1. - r
     if (this.answer > 0 && (this.answer -= dt) <= 0) {
       this.shout();
       this.flash = 1.5;
-      this.nextCall = Math.max(this.nextCall, 4);
     }
     if (journey.mode === 'foot' && this.far < 8) {
       this.put('lead');
