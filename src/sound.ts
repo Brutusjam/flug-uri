@@ -1,9 +1,12 @@
-type Clip = 'hilfe' | 'pickup' | 'absetzen';
-const CLIPS: Clip[] = ['hilfe', 'pickup', 'absetzen'];
+type Clip = 'hilfe' | 'pickup' | 'absetzen' | 'glocken';
+const CLIPS: Clip[] = ['hilfe', 'pickup', 'absetzen', 'glocken'];
+/** Die Aufnahme der Kuhglocken hat vorn und hinten 0,1 s Zugabe, dazwischen läuft sie nahtlos im Kreis */
+const LOOP = [0.1, 8.86];
 
 /**
  * Geräusche werden im Browser erzeugt. Liegen in `public/ton` Aufnahmen
- * (hilfe.mp3, pickup.mp3, absetzen.mp3), ersetzen sie Hilferuf, Aufnehmen und Absetzen.
+ * (hilfe.mp3, pickup.mp3, absetzen.mp3, glocken.mp3), ersetzen sie Hilferuf,
+ * Aufnehmen, Absetzen und Kuhglocken.
  */
 export class Sound {
   private ctx?: AudioContext;
@@ -12,6 +15,7 @@ export class Sound {
   private loud = 1;
   private readonly clips = new Map<Clip, AudioBuffer>();
   private air?: { rain: GainNode; wind: GainNode; tone: BiquadFilterNode };
+  private herd?: { level: GainNode; side: StereoPannerNode; tone: BiquadFilterNode };
   private voice?: { source: AudioBufferSourceNode; level: GainNode };
 
   /** Browser erlauben Ton erst nach einem Klick oder Tastendruck. */
@@ -125,8 +129,30 @@ export class Sound {
   }
   /** Donner, `delay` Sekunden nach dem Blitz */
   thunder(delay: number, volume: number) { this.play((c, to, t) => thunder(c, to, t + delay), volume); }
-  /** Kuhglocken einer Herde; `dull`: 0 nah und klar, 1 fern und dumpf */
-  bells(volume: number, pan: number, dull: number) { this.play((c, to, t) => bells(c, to, t, dull), volume, pan); }
+  /** Ein erzeugtes Geläut, nur solange die Aufnahme fehlt; `dull`: 0 nah und klar, 1 fern und dumpf */
+  bells(volume: number, pan: number, dull: number) { if (!this.clips.has('glocken')) this.play((c, to, t) => bells(c, to, t, dull), volume, pan); }
+  /** Kuhglocken als Aufnahme: läuft durch, Lautstärke und Richtung folgen laufend; 0 = still */
+  graze(volume: number, pan: number, dull: number) {
+    const { ctx, out } = this, buffer = this.clips.get('glocken');
+    if (!ctx || !out || !buffer || (!this.herd && volume <= 0.003)) return;
+    if (!this.herd) {
+      const source = ctx.createBufferSource(), level = ctx.createGain(), side = ctx.createStereoPanner(), tone = ctx.createBiquadFilter();
+      source.buffer = buffer;
+      source.loop = true;
+      [source.loopStart, source.loopEnd] = LOOP;
+      tone.type = 'lowpass';
+      tone.frequency.value = 9000 - dull * 7000;
+      level.gain.value = 0;
+      side.pan.value = pan;
+      source.connect(tone).connect(level).connect(side).connect(out);
+      source.start(0, LOOP[0] + Math.random() * 6);
+      this.herd = { level, side, tone };
+    }
+    const { level, side, tone } = this.herd, t = ctx.currentTime;
+    level.gain.setTargetAtTime(volume, t, 0.35);
+    side.pan.setTargetAtTime(pan, t, 0.12);
+    tone.frequency.setTargetAtTime(9000 - dull * 7000, t, 0.3);
+  }
   /** Milchkanne auf Holz */
   churn() { this.play(churn, 0.8); }
   horn(volume: number, pan: number) { this.play(horn, volume, pan); }
