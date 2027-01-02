@@ -122,6 +122,7 @@ export class Milk extends THREE.Group {
   stop() {
     this.active = false;
     this.note = '';
+    this.sound.graze(0, 0, 1);
     this.put('gone');
     this.wipe();
   }
@@ -209,10 +210,16 @@ export class Milk extends THREE.Group {
     return p.z < 0 && Math.abs(p.x) < -p.z * 0.8 && Math.abs(p.y) < -p.z * 0.48;
   }
 
+  /** Lautstärke, Richtung und Dumpfheit der Glocken, von der Kamera aus */
+  private ear(cam: THREE.Camera): [number, number, number] {
+    const d = this.far(this.alp), reach = HEAR * (this.state === 'find' ? patience(this.time) : 1);
+    this.v.copy(this.alp!.ramp).applyMatrix4(cam.matrixWorldInverse).normalize();
+    return [Math.max(0, 1 - d / reach) ** 1.3 * 0.9, this.v.x * 0.85, Math.min(1, d / 900)];
+  }
+
   private ring(cam: THREE.Camera) {
     const p = this.alp!.ramp, d = this.far(this.alp), reach = HEAR * patience(this.time);
-    this.v.copy(p).applyMatrix4(cam.matrixWorldInverse).normalize();
-    this.sound.bells(Math.max(0, 1 - d / reach) ** 1.3 * 0.9, this.v.x * 0.85, Math.min(1, d / 900));
+    this.sound.bells(...this.ear(cam));
     if (this.seen || d > reach * 0.85) return;
     this.echo.ring(this.hero, p, 0.05 + (0.45 * d) / reach);
     if (this.trace) return;
@@ -226,6 +233,7 @@ export class Milk extends THREE.Group {
     if (this.state === 'gone') return;
     this.time += dt;
     this.echo.left -= dt;
+    this.sound.graze(...this.ear(cam));
     if (this.state === 'find') {
       if (!this.seen && this.time < 12) this.note = `Auf der ${this.label} steht Milch bereit. Sie liegt auf rund ${Math.round(this.alp!.ramp.y / 100) * 100} m in der Gegend ${this.area.name}.`;
       if ((this.nextBell -= dt) < 0) { this.nextBell = 5 + Math.random() * 2.5; this.ring(cam); }
