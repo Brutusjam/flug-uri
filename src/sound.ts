@@ -4,7 +4,7 @@ const CLIPS: Clip[] = ['hilfe', 'pickup', 'absetzen', 'glocken', 'hallo', 'wande
 declare const __GLOCKEN__: boolean;
 export const BELLS = __GLOCKEN__;
 /** Die Aufnahme der Kuhglocken hat vorn und hinten 0,1 s Zugabe, dazwischen läuft sie nahtlos im Kreis */
-const LOOP = [0.1, 8.86];
+const LOOP = [0.1, 26.1];
 
 /**
  * Geräusche werden im Browser erzeugt. Liegen in `public/ton` Aufnahmen
@@ -157,7 +157,7 @@ export class Sound {
       level.gain.value = 0;
       side.pan.value = pan;
       source.connect(tone).connect(level).connect(side).connect(out);
-      source.start(0, LOOP[0] + Math.random() * 6);
+      source.start(0, LOOP[0] + Math.random() * 25);
       this.herd = { level, side, tone };
     }
     const { level, side, tone } = this.herd, t = ctx.currentTime;

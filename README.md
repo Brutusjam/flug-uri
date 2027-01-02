@@ -111,6 +111,6 @@ Abgeleitet von Daten des Bundesamts für Landestopografie swisstopo (swissALTI3D
 
 Quellenangabe zu swissALTIRegio: Bundesamt für Landestopografie swisstopo; Tarquini S., I. Isola, M. Favalli, A. Battistini, G. Dotta (2023). TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1). Istituto Nazionale di Geofisica e Vulcanologia (INGV). https://doi.org/10.13127/tinitaly/1.1; DGM Österreich, geoland.at; DGM1, Bayerische Vermessungsverwaltung – www.geodaten.bayern.de; DGM 1 Baden-Württemberg: LGL, www.lgl-bw.de, dl-de/by-2-0; RGEAlti, Institut National de l’information géographique et forestière, données originales téléchargées sur https://geoservices.ign.fr/rgealti#telechargement5m, mise à jour du juillet 2023
 
-Kuhglocken: Sound Effect by [Mind OOO](https://safesearch.pixabay.com/de/users/mind_out_of_office-43416454/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=232255) from [Pixabay](https://safesearch.pixabay.com/sound-effects//?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=232255), zugeschnitten.
+Kuhglocken: Sound Effect by [Mind OOO](https://safesearch.pixabay.com/de/users/mind_out_of_office-43416454/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=232255) from [Pixabay](https://safesearch.pixabay.com/sound-effects//?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=232255), mit eigenen Glocken, Wind und Bach gemischt.
 
 Schriften: Alegreya und Alegreya Sans (SIL Open Font License).
