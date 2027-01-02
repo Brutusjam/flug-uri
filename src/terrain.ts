@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { common, shared } from './shaders';
+import { castShadow, common, shared } from './shaders';
 import type { Grid, World } from './world';
 
 const CELLS = 64;
@@ -55,7 +55,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
 }`;
 
-const fragment = common + /* glsl */ `
+const fragment = common + castShadow + /* glsl */ `
 varying vec3 vP;
 uniform sampler2D tShade, tMask, tFarMask;
 uniform highp sampler2D tFar;
@@ -198,6 +198,7 @@ void main() {
   float light = sunlight(sh.ba) * cloudShadow(q);
 #ifdef NEAR
   for (int i = 0; i < 2; i++) light *= 1. - uBlob[i].w * smoothstep(uBlob[i].z, uBlob[i].z * .35, length(q - uBlob[i].xy));
+  light *= 1. - .85 * umbra(vP);
 #endif
   // Aus der Ferne bleiben Bäche im Wald unter den Bäumen, nah zählt die Wegkarte
   float wet = smoothstep(.45, .55, m.g) * (1. - smoothstep(.3, .7, m.r));

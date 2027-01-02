@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { random } from './mesh';
-import { common, shared } from './shaders';
+import { castShadow, common, shared } from './shaders';
 import type { World } from './world';
 
 interface Field { n: number; step: number; blades: number; bends: number; inner: number }
@@ -85,7 +85,7 @@ class Layer extends THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMateri
           uInner: { value: inner },
         },
         side: THREE.DoubleSide,
-        vertexShader: common + /* glsl */ `
+        vertexShader: common + castShadow + /* glsl */ `
 attribute vec2 cell;
 attribute float bloom;
 uniform highp sampler2D tHeight;
@@ -189,7 +189,7 @@ void main() {
     c *= mix(vec3(.66, .78, .70), vec3(1.24, 1.20, 1.06), smoothstep(0., .95, position.y)) * (.92 + .16 * h3);
     c = mix(c, vec3(.60, .66, .34) * (.7 + .5 * position.y), reed * .5);
   }
-  float s = sunlight(sh.ba) * cloudShadow(p) * (1. - .5 * smoothstep(.3, .6, m.r));
+  float s = sunlight(sh.ba) * cloudShadow(p) * (1. - .5 * smoothstep(.3, .6, m.r)) * (1. - .8 * umbra(vP));
   vC = lit(c, dot(normalize(vec3(n.x, up, n.y)), uSun), s);
   gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.);
 }`,

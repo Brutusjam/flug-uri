@@ -73,7 +73,26 @@ export const shared = {
   /** Nahkarte der Wege: Mitte x, z, halbe Breite, 1 = aktiv */
   uDetail: { value: new THREE.Vector4(0, 0, 1, 0) },
   tDetail: { value: null as THREE.Texture | null },
+  /** Schattenbild der Tiere, seine Lage und Stärke */
+  tCast: { value: null as THREE.Texture | null },
+  uCast: { value: new THREE.Matrix4() },
+  uCastOn: { value: 0 },
 };
+
+/** Schatten der Tiere an einem Punkt am Boden, 0 bis 1 */
+export const castShadow = /* glsl */ `
+uniform sampler2D tCast; uniform mat4 uCast; uniform float uCastOn;
+float umbra(vec3 p) {
+  if (uCastOn <= 0.) return 0.;
+  vec2 u = (uCast * vec4(p, 1.)).xy;
+  float edge = 1. - smoothstep(.85, 1., max(abs(u.x), abs(u.y)));
+  if (edge <= 0.) return 0.;
+  u = u * .5 + .5;
+  const float r = .0007;
+  float s = textureLod(tCast, u, 0.).r + textureLod(tCast, u + vec2(r, r * .4), 0.).r + textureLod(tCast, u + vec2(-r * .4, r), 0.).r + textureLod(tCast, u - vec2(r, r * .4), 0.).r + textureLod(tCast, u - vec2(-r * .4, r), 0.).r;
+  return s * .2 * edge * uCastOn;
+}
+`;
 
 export const common = /* glsl */ `
 uniform vec3 uSun, uCam, uKey, uAmb, uSkyLow, uSkyMid, uSkyTop, uSkySun, uHazeHi, uHazeLo, uHazeSun, uCloudA, uCloudB;

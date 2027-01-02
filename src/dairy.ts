@@ -224,6 +224,7 @@ export class Station extends THREE.Group {
     const shared = new Set<THREE.BufferGeometry>(Object.values(shapes));
     // Die Formen der Kühe und der Einrichtung bleiben für den nächsten Auftrag
     for (const o of this.children) if (!(o instanceof Animal)) o.traverse((m) => { if (m instanceof THREE.Mesh && !shared.has(m.geometry)) m.geometry.dispose(); });
+    for (const { a } of this.cows) a.dispose();
     this.mat.dispose();
     (this.sign.material.uniforms.uMap.value as THREE.Texture).dispose();
     this.sign.material.dispose();
