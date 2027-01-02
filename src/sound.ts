@@ -1,5 +1,8 @@
 type Clip = 'hilfe' | 'pickup' | 'absetzen' | 'glocken' | 'hallo' | 'wanderer';
 const CLIPS: Clip[] = ['hilfe', 'pickup', 'absetzen', 'glocken', 'hallo', 'wanderer'];
+/** Beim Bauen gesetzt: Ist die Aufnahme der Kuhglocken dabei? */
+declare const __GLOCKEN__: boolean;
+export const BELLS = __GLOCKEN__;
 /** Die Aufnahme der Kuhglocken hat vorn und hinten 0,1 s Zugabe, dazwischen läuft sie nahtlos im Kreis */
 const LOOP = [0.1, 8.86];
 
@@ -26,7 +29,7 @@ export class Sound {
       this.out = this.ctx.createGain();
       this.out.gain.value = this.level;
       this.out.connect(this.ctx.destination);
-      for (const c of CLIPS) void this.load(c);
+      for (const c of CLIPS) if (c !== 'glocken' || BELLS) void this.load(c);
       this.air = weatherBed(this.ctx, this.out);
     }
     void this.ctx.resume();
