@@ -58,7 +58,7 @@ Unten links zeigt eine kleine runde Karte die Umgebung. Oben ist immer die Blick
 
 **Frei erkunden:** Fliegen und wandern ohne Auftrag. Die Tiere leben trotzdem in den Bergen.
 
-**Rettung im Urnersee:** Ein Kind treibt im See. Flieg tief über das Wasser, der Adler greift das Kind, und setze es mit `E` bei der Familie am Ufer ab. Reicht die Zeit nicht, übernimmt die Seerettung. Mit `H` geht es nochmals los.
+**Rettung im Urnersee:** Ein Kind treibt im Urnersee. Über ihm kreisen Möwen, die du von weitem siehst, und «Hilfe!» zeigt die ungefähre Richtung. Suchst du länger, erscheint auf dem Radar ein Suchkreis, der langsam kleiner wird. Die Zeit läuft erst, wenn du das Kind entdeckt hast. Flieg tief über das Wasser, der Adler greift das Kind, und setze es mit `E` bei der Familie am Ufer ab. Reicht die Zeit nicht, übernimmt die Seerettung. Mit `H` geht es nochmals los.
 
 **Tierbeobachtung:** Wähle Steinböcke, Gämsen, Murmeltiere oder «Egal welche». Ein goldenes Licht steht über den Tieren, eine Marke zeigt Richtung und Entfernung und im Anflug einen Landeplatz. Am oberen Rand steht immer der nächste Schritt. In der Nähe schweben kleine Rauten über den Tieren. Schleiche mit `C` und fotografiere mit `F` und der Leertaste. Rennen, zu nahes Herangehen und ein tief fliegender Adler verscheuchen die Tiere. Die letzten vier Bilder je Tierart bleiben im Browser auf deinem Computer gespeichert.
 
@@ -96,7 +96,7 @@ Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `h
 | `src/walk.ts`, `src/figure.ts`, `src/sculpt.ts` | Gehen mit Hindernissen, Figuren und Bewegungen, geformte Flächen |
 | `src/rider.ts` | Auswahl von Ina oder Julian |
 | `src/homes.ts`, `src/landmarks.ts` | Fenster, Läden und Balkone aus der Nähe, Telldenkmal und Tellskapelle |
-| `src/rescue.ts`, `src/sound.ts` | Challenge «Kind im Urnersee», Geräusche |
+| `src/rescue.ts`, `src/gulls.ts`, `src/sound.ts` | Challenge «Kind im Urnersee», Geräusche |
 | `src/lost.ts` | Aufgabe «Wanderer im Nebel» |
 | `src/milk.ts` | Aufgabe «Milch von der Alp» |
 | `src/summit.ts`, `src/riddles.ts` | Aufgabe «Gipfel suchen», Rätseltexte |

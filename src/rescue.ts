@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EAGLE_SCALE, type Eagle } from './eagle';
 import { CHILD, Figure, PARENT, figureMaterial } from './figure';
 import type { Flight } from './flight';
+import { Gulls } from './gulls';
 import type { Journey } from './journey';
 import { TriangleSoup, type V3 } from './mesh';
 import type { Zone } from './radar';
@@ -16,6 +17,16 @@ const TIME = 180;
 const HEAR = 2000;
 /** So nah muss man sein, um das Kind auf dem Wasser zu sehen */
 const SIGHT = 520;
+/** Ab dieser Höhe über Meer ist das Kind vom Adler aus kaum mehr zu sehen */
+const HIGH = 780;
+/** Suchkreis: erscheint nach so vielen Sekunden und schrumpft dann in dieser Zeit vom grossen zum kleinen Radius */
+const CIRCLE = { after: 75, shrink: 200, big: 1300, small: 380 };
+
+/** Nur der Urnersee: vom Reussdelta bis zur Linie Treib–Brunnen, ohne die Arme Richtung Gersau und Beckenried */
+const urnersee = (x: number, z: number) => {
+  const e = x + 2690000, n = 1195000 - z;
+  return n < 1204750 + (e - 2687500) * 0.42 && (n < 1203000 || e > 2687400);
+};
 
 const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
 const at = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) =>
@@ -69,6 +80,7 @@ export class Rescue extends THREE.Group {
   private readonly mat = figureMaterial();
   private readonly ring = new THREE.Mesh(ring(), this.mat);
   private readonly boat = new THREE.Mesh(boat(), this.mat);
+  private readonly gulls = new Gulls();
   private readonly drops: { mesh: THREE.Mesh; v: THREE.Vector3 }[] = [];
   private readonly spots: THREE.Vector2[] = [];
   private readonly spot = new THREE.Vector3();
@@ -97,7 +109,7 @@ export class Rescue extends THREE.Group {
     super();
     this.child.scale.setScalar(0.78);
     this.parentFigure.scale.setScalar(1.14);
-    this.add(this.child, this.parentFigure, this.ring, this.boat);
+    this.add(this.child, this.parentFigure, this.ring, this.boat, this.gulls);
     const drop = new TriangleSoup().add(new THREE.IcosahedronGeometry(0.2, 0), new THREE.Matrix4(), [0.86, 0.96, 0.97]).geometry();
     for (let i = 0; i < 70; i++) {
       const mesh = new THREE.Mesh(drop, this.mat);
@@ -110,7 +122,7 @@ export class Rescue extends THREE.Group {
     for (let x = mid.meta.x0 + 900; x < mid.x1 - 900; x += 130)
       for (let z = mid.meta.z0 + 900; z < 900; z += 130) {
         const ok = (px: number, pz: number) => mid.cover(px, pz)[3] > 200 && Math.abs(mid.height(px, pz) - 434) < 2.5;
-        let all = world.near.contains(x, z, 900) && ok(x, z);
+        let all = urnersee(x, z) && world.near.contains(x, z, 900) && ok(x, z);
         for (let i = 0; i < 12 && all; i++) all = ok(x + Math.cos(i * 0.524) * 110, z + Math.sin(i * 0.524) * 110);
         if (all) this.spots.push(new THREE.Vector2(x, z));
       }
@@ -160,6 +172,12 @@ export class Rescue extends THREE.Group {
   seen = false;
   private readonly echo = new Echo();
   private look = 0;
+  /** Lage des Suchkreises: Richtung und Abstand seiner Mitte vom Kind, als Anteil am Radius */
+  private readonly off = new THREE.Vector2();
+  private readonly circle: Zone = { x: 0, z: 0, r: 0 };
+  /** Sekunden zu hoch über dem See, und wie lange der Hinweis noch steht */
+  private high = 0;
+  private tip = 0;
   /** Liegt der Ort über dem See oder nahe am Ufer? */
   readonly overLake = (x: number, z: number) => this.spots.some((s) => Math.hypot(s.x - x, s.y - z) < 500);
 
@@ -196,6 +214,10 @@ export class Rescue extends THREE.Group {
     this.used = 0;
     this.nextCry = 0;
     this.won = false;
+    this.off.set(Math.random() * Math.PI * 2, 0.45 + Math.random() * 0.35);
+    this.high = -9;
+    this.tip = 0;
+    this.gulls.gather(this.spot);
     this.put('swim');
   }
 
@@ -238,8 +260,13 @@ export class Rescue extends THREE.Group {
   get left() {
     return (this.state === 'swim' && this.seen) || this.state === 'carry' ? Math.max(0, TIME - this.used) : null;
   }
-  /** Auf dem Radar: genauer Punkt */
+  /** Auf dem Radar: nach längerer Suche ein Suchkreis, nach dem Entdecken ein genauer Punkt */
   get zone(): Zone | null {
+    if (this.state === 'swim' && !this.seen) {
+      if (this.time < CIRCLE.after) return null;
+      const r = THREE.MathUtils.lerp(CIRCLE.big, CIRCLE.small, Math.min(1, (this.time - CIRCLE.after) / CIRCLE.shrink)), d = r * this.off.y;
+      return Object.assign(this.circle, { x: this.spot.x + Math.cos(this.off.x) * d, z: this.spot.z + Math.sin(this.off.x) * d, r });
+    }
     const p = this.state === 'swim' ? this.seen && this.spot : this.state === 'carry' ? this.family : null;
     return p ? { x: p.x, z: p.z, r: 0 } : null;
   }
@@ -295,7 +322,7 @@ export class Rescue extends THREE.Group {
     const hero = journey.onFoot ? journey.feet : flight.pos;
 
     if (this.state === 'swim') {
-      if (!this.seen && this.time < 9) this.note = 'Ein Kind treibt im Urnersee. Flieg über den See und horch auf Hilferufe.';
+      if (!this.seen && this.time < 9) this.note = 'Ein Kind treibt im Urnersee. Über ihm kreisen Möwen. Halte Ausschau und horch auf Hilferufe.';
       this.nextCry -= dt;
       if (this.nextCry < 0) {
         this.nextCry = 4.5 + Math.random() * 2.5;
@@ -305,8 +332,14 @@ export class Rescue extends THREE.Group {
       }
     }
     this.echo.left -= dt;
+    this.tip -= dt;
+    if (this.state === 'swim' && !this.seen && this.tip > 0) this.note = 'Von so hoch oben siehst du das Kind nicht. Flieg tiefer über den See.';
     if (this.state === 'swim' && !this.seen && (this.look -= dt) < 0) {
       this.look = 0.2;
+      // zu hoch über dem See: ab und zu daran erinnern
+      if (journey.mode === 'ride' && flight.pos.y > HIGH && this.overLake(flight.pos.x, flight.pos.z)) {
+        if ((this.high += 0.2) > 6) { this.high = -16; this.tip = 6; }
+      } else { this.high = Math.min(this.high, 0) + 0.1; this.tip = 0; }
       if (this.discover(cam)) {
         this.seen = true;
         flight.prey = spot;
@@ -365,6 +398,7 @@ export class Rescue extends THREE.Group {
   animate(dt: number) {
     this.clock += dt;
     const { child, spot, clock: t } = this;
+    this.gulls.animate(dt, this.state === 'swim');
     const bob = Math.sin(t * 1.7) * 0.06;
     const face = (f: THREE.Object3D, p: THREE.Vector3) => (f.rotation.y = -Math.atan2(p.x - f.position.x, -(p.z - f.position.z)));
     const sun = (p: THREE.Vector3) => this.world.near.sunlit(p.x, p.z);
