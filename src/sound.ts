@@ -1,12 +1,12 @@
-type Clip = 'hilfe' | 'pickup' | 'absetzen' | 'glocken';
-const CLIPS: Clip[] = ['hilfe', 'pickup', 'absetzen', 'glocken'];
+type Clip = 'hilfe' | 'pickup' | 'absetzen' | 'glocken' | 'hallo' | 'wanderer';
+const CLIPS: Clip[] = ['hilfe', 'pickup', 'absetzen', 'glocken', 'hallo', 'wanderer'];
 /** Die Aufnahme der Kuhglocken hat vorn und hinten 0,1 s Zugabe, dazwischen läuft sie nahtlos im Kreis */
 const LOOP = [0.1, 8.86];
 
 /**
  * Geräusche werden im Browser erzeugt. Liegen in `public/ton` Aufnahmen
- * (hilfe.mp3, pickup.mp3, absetzen.mp3, glocken.mp3), ersetzen sie Hilferuf,
- * Aufnehmen, Absetzen und Kuhglocken.
+ * (hilfe.mp3, pickup.mp3, absetzen.mp3, glocken.mp3, hallo.mp3, wanderer.mp3), ersetzen
+ * sie Hilferuf, Aufnehmen, Absetzen, Kuhglocken und die Rufe der Spielfigur und der Wanderer.
  */
 export class Sound {
   private ctx?: AudioContext;
@@ -110,8 +110,17 @@ export class Sound {
   click() { this.play(click); }
   /** Gefunden */
   found() { this.play(chime, 0.8); }
-  /** «Hallo!» mit Echo; `high`: Tonhöhe, `dull`: 0 nah und klar, 1 fern und dumpf */
-  hallo(volume: number, pan: number, high: number, dull = 0) { this.play((c, to, t) => hallo(c, to, t, high, dull), volume, pan); }
+  /** Die Spielfigur ruft nach den Wanderern. Gibt zurück, wie viele Sekunden der Ruf dauert. */
+  hallo() {
+    const clip = this.clips.get('hallo');
+    this.play((c, to, t) => (clip ? shout(c, to, t, clip, 0) : hallo(c, to, t, 1.5, 0)), clip ? 0.7 : 0.55);
+    return clip?.duration ?? 1;
+  }
+  /** Ruf der Wanderer mit Echo; `dull`: 0 nah und klar, 1 fern und dumpf */
+  lost(volume: number, pan: number, dull: number) {
+    const clip = this.clips.get('wanderer'), high = Math.random() < 0.5 ? 1 : 0.72;
+    this.play((c, to, t) => (clip ? shout(c, to, t, clip, dull) : hallo(c, to, t, high, dull)), volume, pan);
+  }
   /** Murmeltier: ein langer Pfiff vor dem Adler, sonst mehrere kurze */
   marmot(long: boolean, volume: number) { this.play((c, to, t) => marmot(c, to, t, long), volume); }
   /** Warnpfiff aus der Ferne, je nach Tierart */
@@ -234,6 +243,19 @@ export function cry(c: BaseAudioContext, to: AudioNode, t: number) {
   breath.connect(hiss).connect(air).connect(to);
   breath.start(t);
   for (const o of [voice, wobble]) { o.start(t); o.stop(t + 1.25); }
+}
+
+/** Aufgenommener Ruf: aus der Ferne dumpfer, dazu ein Echo vom Berg */
+function shout(c: BaseAudioContext, to: AudioNode, t: number, clip: AudioBuffer, dull: number) {
+  const source = c.createBufferSource(), mix = c.createBiquadFilter(), echo = c.createDelay(1), back = c.createGain();
+  source.buffer = clip;
+  mix.type = 'lowpass';
+  mix.frequency.value = 9000 - 7200 * dull;
+  echo.delayTime.value = 0.42;
+  back.gain.value = 0.1 + 0.2 * dull;
+  source.connect(mix).connect(to);
+  mix.connect(echo).connect(back).connect(to);
+  source.start(t);
 }
 
 /** «Hal-lo»: Hauch, dann A und O mit steigender Stimme, dazu ein Echo vom Berg */
