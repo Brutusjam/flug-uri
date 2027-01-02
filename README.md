@@ -78,7 +78,7 @@ Die App passt die Auflösung laufend an die Rechenleistung an. Genügt das nicht
 
 ## Töne
 
-Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `hilfe.mp3`, `pickup.mp3` und `absetzen.mp3` aus `public/ton`. Bei den Wanderern im Nebel ruft die Spielfigur mit `hallo.mp3`, die Gruppe mit `wanderer.mp3`. Auf der Alp läuft `glocken.mp3` als Schleife, laut und deutlich in der Nähe, leise und dumpf aus der Ferne. Diese Aufnahme stammt von Pixabay und liegt nicht im Repository; ohne sie fehlt auch ihre Quellenangabe im Spiel. Fehlt eine Datei, ersetzt sie ein im Browser erzeugtes Geräusch. Alle übrigen Töne entstehen im Browser.
+Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `hilfe.mp3`, `pickup.mp3` und `absetzen.mp3` aus `public/ton`. Bei den Wanderern im Nebel ruft die Spielfigur mit `hallo.mp3`, die Gruppe mit `wanderer.mp3`. Auf der Alp läuft `glocken.mp3` als Schleife, laut und deutlich in der Nähe, leise und dumpf aus der Ferne. Fehlt eine Datei, ersetzt sie ein im Browser erzeugtes Geräusch. Alle übrigen Töne entstehen im Browser.
 
 ## Entwicklung
 
@@ -110,7 +110,5 @@ Für Hilferuf, Aufnehmen und Absetzen des Kindes spielt die App die Aufnahmen `h
 Abgeleitet von Daten des Bundesamts für Landestopografie swisstopo (swissALTI3D, swissALTIRegio, Basiskarte als Vektorkacheln, swissBOUNDARIES3D, swissNAMES3D), genutzt nach den [Nutzungsbedingungen für kostenlose Geodaten](https://www.swisstopo.admin.ch/de/nutzungsbedingungen-kostenlose-geodaten-und-geodienste). © swisstopo
 
 Quellenangabe zu swissALTIRegio: Bundesamt für Landestopografie swisstopo; Tarquini S., I. Isola, M. Favalli, A. Battistini, G. Dotta (2023). TINITALY, a digital elevation model of Italy with a 10 meters cell size (Version 1.1). Istituto Nazionale di Geofisica e Vulcanologia (INGV). https://doi.org/10.13127/tinitaly/1.1; DGM Österreich, geoland.at; DGM1, Bayerische Vermessungsverwaltung – www.geodaten.bayern.de; DGM 1 Baden-Württemberg: LGL, www.lgl-bw.de, dl-de/by-2-0; RGEAlti, Institut National de l’information géographique et forestière, données originales téléchargées sur https://geoservices.ign.fr/rgealti#telechargement5m, mise à jour du juillet 2023
-
-Kuhglocken: Sound Effect by [Mind OOO](https://safesearch.pixabay.com/de/users/mind_out_of_office-43416454/?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=232255) from [Pixabay](https://safesearch.pixabay.com/sound-effects//?utm_source=link-attribution&utm_medium=referral&utm_campaign=music&utm_content=232255), mit eigenen Glocken, Wind und Bach gemischt.
 
 Schriften: Alegreya und Alegreya Sans (SIL Open Font License).

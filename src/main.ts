@@ -20,7 +20,7 @@ import { Rescue } from './rescue';
 import { Rider } from './rider';
 import { shared } from './shaders';
 import { createSky } from './sky';
-import { BELLS, Sound } from './sound';
+import { Sound } from './sound';
 import { Splash } from './splash';
 import { Terrain } from './terrain';
 import { Trees } from './trees';
@@ -39,7 +39,6 @@ const hud = $('hud');
 const toast = $('toast');
 const hint = $('hint');
 const sources = $<HTMLDialogElement>('sources');
-$('bells').hidden = !BELLS;
 $('credit').addEventListener('click', () => { pause(); sources.showModal(); });
 $('origins').addEventListener('click', () => sources.showModal());
 
